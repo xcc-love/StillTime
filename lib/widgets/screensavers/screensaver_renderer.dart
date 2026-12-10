@@ -5,6 +5,7 @@ import 'widgets_face.dart';
 import 'float_face.dart';
 import 'flip_face.dart';
 import 'vocab_face.dart';
+import 'sailboat_face.dart';
 
 /// 统一表盘渲染分发器（主卡片、两列缩略图、编辑预览、全屏待机共用）
 class ScreensaverRenderer extends StatefulWidget {
@@ -15,6 +16,8 @@ class ScreensaverRenderer extends StatefulWidget {
   final bool isCharging;
   final bool liveTick;
   final bool interactive;
+  final double tiltX;
+  final double shakeImpulse;
 
   const ScreensaverRenderer({
     super.key,
@@ -25,6 +28,8 @@ class ScreensaverRenderer extends StatefulWidget {
     this.isCharging = false,
     this.liveTick = true,
     this.interactive = false,
+    this.tiltX = 0.0,
+    this.shakeImpulse = 0.0,
   });
 
   @override
@@ -100,6 +105,16 @@ class _ScreensaverRendererState extends State<ScreensaverRenderer> {
           effectiveColor: effectiveColor,
           isCompact: widget.isCompact,
           interactive: widget.interactive,
+        );
+        break;
+      case ScreensaverType.sailboat:
+        face = SailboatFace(
+          config: widget.config,
+          now: _now,
+          forceNightRed: isNightRed,
+          isCompact: widget.isCompact,
+          tiltX: widget.tiltX,
+          shakeImpulse: widget.shakeImpulse,
         );
         break;
     }

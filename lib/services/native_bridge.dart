@@ -25,11 +25,13 @@ class NativePermissionStatus {
   }
 }
 
-/// 原生设备实时事件（电量、充电状态、环境光）
+/// 原生设备实时事件（电量、充电状态、环境光、横屏倾斜与晃动）
 class StandByDeviceEvent {
   final int batteryLevel;
   final bool isCharging;
   final double lux;
+  final double tiltX;
+  final double shakeImpulse;
   final bool shouldClose;
   final String? activeId;
 
@@ -37,6 +39,8 @@ class StandByDeviceEvent {
     required this.batteryLevel,
     required this.isCharging,
     required this.lux,
+    this.tiltX = 0.0,
+    this.shakeImpulse = 0.0,
     required this.shouldClose,
     this.activeId,
   });
@@ -46,6 +50,8 @@ class StandByDeviceEvent {
       batteryLevel: (map['batteryLevel'] as num?)?.toInt() ?? 100,
       isCharging: map['isCharging'] as bool? ?? false,
       lux: (map['lux'] as num?)?.toDouble() ?? 100.0,
+      tiltX: (map['tiltX'] as num?)?.toDouble() ?? 0.0,
+      shakeImpulse: (map['shakeImpulse'] as num?)?.toDouble() ?? 0.0,
       shouldClose: map['shouldClose'] as bool? ?? false,
       activeId: map['activeId'] as String?,
     );

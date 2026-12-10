@@ -44,7 +44,7 @@ void main() {
     expect(find.text('当前使用'), findsOneWidget);
 
     await tester.scrollUntilVisible(
-      find.text('英语单词卡'),
+      find.text('漂浮小帆船'),
       200,
       scrollable: find.byType(Scrollable).first,
     );
@@ -52,5 +52,6 @@ void main() {
     expect(find.text('流体巨幕文字'), findsOneWidget);
     expect(find.text('精密机械翻页'), findsOneWidget);
     expect(find.text('英语单词卡'), findsOneWidget);
+    expect(find.text('漂浮小帆船'), findsOneWidget);
   });
 }

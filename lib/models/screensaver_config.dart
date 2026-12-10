@@ -2,12 +2,20 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'vocab_word.dart';
 
-/// 表盘与屏保类型枚举：双列小组件、流体巨幕文字、精密机械翻页、英语单词卡
+/// 表盘与屏保类型枚举：双列小组件、流体巨幕文字、精密机械翻页、英语单词卡、漂浮帆船
 enum ScreensaverType {
   widgets,
   float,
   flip,
   vocab,
+  sailboat,
+}
+
+/// 漂浮帆船氛围状态：白天、黄昏、夜晚
+enum SailboatAtmosphere {
+  day,
+  dusk,
+  night,
 }
 
 /// 字体与排版风格枚举
@@ -122,6 +130,23 @@ class ScreensaverDefaults {
           vocabShowPhonetic: true,
           vocabShowExample: true,
         ),
+        ScreensaverConfig(
+          id: 'sailboat',
+          name: '漂浮小帆船',
+          desc: '重力液体海洋 · 随波摇曳永不沉没',
+          type: ScreensaverType.sailboat,
+          customText: '乘风破浪',
+          colorHex: 0xFF38BDF8,
+          fontVariant: FontStyleVariant.rounded,
+          showDate: true,
+          showSeconds: false,
+          showBattery: true,
+          nightRedMode: false,
+          burnInProtection: true,
+          scale: 1.0,
+          sailboatAtmosphere: SailboatAtmosphere.dusk,
+          sailboatMotionEnabled: true,
+        ),
       ];
 }
 
@@ -151,6 +176,10 @@ class ScreensaverConfig {
   final bool vocabShowPhonetic;
   final bool vocabShowExample;
 
+  // 漂浮帆船专属设置
+  final SailboatAtmosphere sailboatAtmosphere;
+  final bool sailboatMotionEnabled;
+
   const ScreensaverConfig({
     required this.id,
     required this.name,
@@ -173,6 +202,8 @@ class ScreensaverConfig {
     this.vocabEndHour = 22,
     this.vocabShowPhonetic = true,
     this.vocabShowExample = true,
+    this.sailboatAtmosphere = SailboatAtmosphere.dusk,
+    this.sailboatMotionEnabled = true,
   });
 
   Color get accentColor => Color(colorHex);
@@ -215,6 +246,8 @@ class ScreensaverConfig {
     int? vocabEndHour,
     bool? vocabShowPhonetic,
     bool? vocabShowExample,
+    SailboatAtmosphere? sailboatAtmosphere,
+    bool? sailboatMotionEnabled,
   }) {
     return ScreensaverConfig(
       id: id,
@@ -238,6 +271,9 @@ class ScreensaverConfig {
       vocabEndHour: vocabEndHour ?? this.vocabEndHour,
       vocabShowPhonetic: vocabShowPhonetic ?? this.vocabShowPhonetic,
       vocabShowExample: vocabShowExample ?? this.vocabShowExample,
+      sailboatAtmosphere: sailboatAtmosphere ?? this.sailboatAtmosphere,
+      sailboatMotionEnabled:
+          sailboatMotionEnabled ?? this.sailboatMotionEnabled,
     );
   }
 
@@ -263,12 +299,15 @@ class ScreensaverConfig {
         'vocabEndHour': vocabEndHour,
         'vocabShowPhonetic': vocabShowPhonetic,
         'vocabShowExample': vocabShowExample,
+        'sailboatAtmosphere': sailboatAtmosphere.name,
+        'sailboatMotionEnabled': sailboatMotionEnabled,
       };
 
   factory ScreensaverConfig.fromJson(Map<String, dynamic> json) {
     final typeName = json['type'] as String? ?? 'widgets';
     final fontName = json['fontVariant'] as String? ?? 'rounded';
     final bookName = json['vocabBook'] as String? ?? 'all';
+    final atmoName = json['sailboatAtmosphere'] as String? ?? 'dusk';
     return ScreensaverConfig(
       id: json['id'] as String? ?? 'widgets',
       name: json['name'] as String? ?? '双列小组件',
@@ -300,6 +339,11 @@ class ScreensaverConfig {
       vocabEndHour: (json['vocabEndHour'] as num?)?.toInt() ?? 22,
       vocabShowPhonetic: json['vocabShowPhonetic'] as bool? ?? true,
       vocabShowExample: json['vocabShowExample'] as bool? ?? true,
+      sailboatAtmosphere: SailboatAtmosphere.values.firstWhere(
+        (e) => e.name == atmoName,
+        orElse: () => SailboatAtmosphere.dusk,
+      ),
+      sailboatMotionEnabled: json['sailboatMotionEnabled'] as bool? ?? true,
     );
   }
 

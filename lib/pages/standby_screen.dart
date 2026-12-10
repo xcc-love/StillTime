@@ -25,6 +25,8 @@ class _StandByScreenState extends State<StandByScreen>
   int _batteryLevel = 86;
   bool _isCharging = false;
   bool _isLowLight = false;
+  double _tiltX = 0.0;
+  double _shakeImpulse = 0.0;
   Offset _burnInOffset = Offset.zero;
   int _burnInStep = 0;
 
@@ -83,6 +85,8 @@ class _StandByScreenState extends State<StandByScreen>
         _batteryLevel = event.batteryLevel;
         _isCharging = event.isCharging;
         _isLowLight = event.lux < 12.0;
+        _tiltX = event.tiltX;
+        _shakeImpulse = event.shakeImpulse;
       });
     });
   }
@@ -160,6 +164,8 @@ class _StandByScreenState extends State<StandByScreen>
                   batteryLevel: _batteryLevel,
                   isCharging: _isCharging,
                   interactive: true,
+                  tiltX: _tiltX,
+                  shakeImpulse: _shakeImpulse,
                 ),
               ),
             ),

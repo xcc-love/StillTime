@@ -11,7 +11,9 @@ import android.hardware.SensorManager
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
+import android.view.Surface
 import android.view.WindowManager
+import kotlin.math.abs
 import com.stilltime.stilltime.service.StandByMonitorService
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -32,10 +34,14 @@ class StandByActivity : FlutterActivity(), SensorEventListener {
     private var eventSink: EventChannel.EventSink? = null
     private var sensorManager: SensorManager? = null
     private var lightSensor: Sensor? = null
+    private var accelSensor: Sensor? = null
 
     private var lastBatteryLevel = 100
     private var lastIsCharging = false
     private var lastLux = 100f
+    private var lastTiltX = 0f
+    private var lastShakeImpulse = 0f
+    private var prevAccelY = 0f
     private var pendingActiveId: String? = null
 
     private val closeAndBatteryReceiver = object : BroadcastReceiver() {
@@ -87,6 +93,7 @@ class StandByActivity : FlutterActivity(), SensorEventListener {
 
         sensorManager = getSystemService(Context.SENSOR_SERVICE) as SensorManager
         lightSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_LIGHT)
+        accelSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
 
         val filter = IntentFilter().apply {
             addAction(StandByMonitorService.ACTION_CLOSE_STANDBY)
@@ -110,6 +117,9 @@ class StandByActivity : FlutterActivity(), SensorEventListener {
         super.onResume()
         lightSensor?.let {
             sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL)
+        }
+        accelSensor?.let {
+            sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME)
         }
         pushDeviceState()
     }
@@ -161,9 +171,29 @@ class StandByActivity : FlutterActivity(), SensorEventListener {
     }
 
     override fun onSensorChanged(event: SensorEvent?) {
-        if (event?.sensor?.type == Sensor.TYPE_LIGHT) {
-            lastLux = event.values.firstOrNull() ?: 100f
-            pushDeviceState()
+        when (event?.sensor?.type) {
+            Sensor.TYPE_LIGHT -> {
+                lastLux = event.values.firstOrNull() ?: 100f
+                pushDeviceState()
+            }
+            Sensor.TYPE_ACCELEROMETER -> {
+                val rawY = event.values.getOrNull(1) ?: 0f
+                @Suppress("DEPRECATION")
+                val rotation = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    display?.rotation ?: Surface.ROTATION_90
+                } else {
+                    windowManager.defaultDisplay.rotation
+                }
+                // 根据横屏方向矫正左右倾斜符号，使液体始终朝低处流动
+                val signedY = if (rotation == Surface.ROTATION_270) rawY else -rawY
+                val normalizedTilt = (signedY / 9.81f).coerceIn(-1f, 1f)
+                // 晃动冲量：检测横向加速度的瞬时变化
+                val delta = abs(signedY - prevAccelY)
+                prevAccelY = signedY
+                lastTiltX = normalizedTilt
+                lastShakeImpulse = (delta / 9.81f).coerceIn(0f, 1.5f)
+                pushDeviceState()
+            }
         }
     }
 
@@ -175,6 +205,8 @@ class StandByActivity : FlutterActivity(), SensorEventListener {
                 "batteryLevel" to lastBatteryLevel,
                 "isCharging" to lastIsCharging,
                 "lux" to lastLux,
+                "tiltX" to lastTiltX.toDouble(),
+                "shakeImpulse" to lastShakeImpulse.toDouble(),
                 "shouldClose" to false,
                 "activeId" to pendingActiveId
             )

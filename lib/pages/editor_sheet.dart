@@ -331,36 +331,60 @@ class _EditorSheetState extends State<EditorSheet> {
                   const SizedBox(height: 22),
                 ],
 
-                // 1. 色调与氛围
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      _draft.type == ScreensaverType.vocab ? '单词颜色' : '色调与氛围',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                        color: Colors.white.withValues(alpha: 0.6),
+                // 1. 色调与氛围（漂浮帆船不设置液体颜色，改为时段氛围选择）
+                if (_draft.type != ScreensaverType.sailboat) ...[
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        _draft.type == ScreensaverType.vocab ? '单词颜色' : '色调与氛围',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                          color: Colors.white.withValues(alpha: 0.6),
+                        ),
                       ),
-                    ),
-                    Text(
-                      currentColorName,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: Colors.white.withValues(alpha: 0.45),
+                      Text(
+                        currentColorName,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Colors.white.withValues(alpha: 0.45),
+                        ),
                       ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  AppleColorSelector(
+                    selectedHex: _draft.colorHex,
+                    onSelect: (option) {
+                      setState(() {
+                        _draft = _draft.copyWith(colorHex: option.hex);
+                      });
+                    },
+                  ),
+                ] else ...[
+                  Text(
+                    '天色与背景光晕',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                      color: Colors.white.withValues(alpha: 0.6),
                     ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                AppleColorSelector(
-                  selectedHex: _draft.colorHex,
-                  onSelect: (option) {
-                    setState(() {
-                      _draft = _draft.copyWith(colorHex: option.hex);
-                    });
-                  },
-                ),
+                  ),
+                  const SizedBox(height: 10),
+                  IosSegmentedControl<SailboatAtmosphere>(
+                    value: _draft.sailboatAtmosphere,
+                    items: const [
+                      (SailboatAtmosphere.day, '白天'),
+                      (SailboatAtmosphere.dusk, '黄昏'),
+                      (SailboatAtmosphere.night, '夜晚'),
+                    ],
+                    onChanged: (v) {
+                      setState(
+                          () => _draft = _draft.copyWith(sailboatAtmosphere: v));
+                    },
+                  ),
+                ],
 
                 const SizedBox(height: 22),
 
@@ -665,7 +689,20 @@ class _EditorSheetState extends State<EditorSheet> {
                         onChanged: (v) => setState(
                             () => _draft = _draft.copyWith(showDate: v)),
                       ),
-                      if (_draft.type != ScreensaverType.vocab) ...[
+                      if (_draft.type == ScreensaverType.sailboat) ...[
+                        Divider(
+                            height: 1,
+                            color: Colors.white.withValues(alpha: 0.06)),
+                        IosSwitchRow(
+                          title: '重力感应晃动',
+                          subtitle: '倾斜或晃动手机时液体与小船随之摆动',
+                          value: _draft.sailboatMotionEnabled,
+                          onChanged: (v) => setState(() => _draft =
+                              _draft.copyWith(sailboatMotionEnabled: v)),
+                        ),
+                      ],
+                      if (_draft.type != ScreensaverType.vocab &&
+                          _draft.type != ScreensaverType.sailboat) ...[
                         Divider(
                             height: 1,
                             color: Colors.white.withValues(alpha: 0.06)),
