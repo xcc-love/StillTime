@@ -10,9 +10,10 @@ class ConfigStorage {
   static const String _keyMonitorEnabled = 'stilltime_monitor_enabled_v1';
   static const String _keyRequireCharging = 'stilltime_require_charging_v1';
 
-  /// 加载所有表盘配置，如无本地记录则使用预设 3 款
+  /// 加载所有表盘配置，如无本地记录则使用预设
   static Future<List<ScreensaverConfig>> loadConfigs() async {
     final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
     final raw = prefs.getString(_keyConfigs);
     if (raw == null || raw.isEmpty) {
       return ScreensaverDefaults.initialConfigs();
@@ -20,7 +21,14 @@ class ConfigStorage {
     try {
       final parsed = ScreensaverConfig.decodeList(raw);
       if (parsed.isEmpty) return ScreensaverDefaults.initialConfigs();
-      return parsed;
+      // 自动合并版本升级新增的内置屏保（如 vocab）
+      final defaults = ScreensaverDefaults.initialConfigs();
+      final existingIds = parsed.map((e) => e.id).toSet();
+      final merged = [
+        ...parsed,
+        ...defaults.where((d) => !existingIds.contains(d.id)),
+      ];
+      return merged;
     } catch (_) {
       return ScreensaverDefaults.initialConfigs();
     }
@@ -35,6 +43,7 @@ class ConfigStorage {
   /// 读取当前正在使用的表盘 ID
   static Future<String> loadActiveId() async {
     final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
     return prefs.getString(_keyActiveId) ?? 'widgets';
   }
 

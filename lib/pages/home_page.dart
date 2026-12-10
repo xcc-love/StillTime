@@ -170,7 +170,7 @@ class _HomePageState extends State<HomePage> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     const Text(
-                                      '待机显示',
+                                      'StillTime',
                                       style: TextStyle(
                                         fontSize: 28,
                                         fontWeight: FontWeight.w700,
@@ -273,7 +273,9 @@ class _HomePageState extends State<HomePage> {
                                     ),
                                     GestureDetector(
                                       onTap: () =>
-                                          NativeBridge.launchStandByPreview(),
+                                          NativeBridge.launchStandByPreview(
+                                        activeId: active.id,
+                                      ),
                                       child: const Text(
                                         '全屏预览 ↗',
                                         style: TextStyle(

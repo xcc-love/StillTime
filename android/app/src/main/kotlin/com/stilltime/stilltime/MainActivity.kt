@@ -79,7 +79,13 @@ class MainActivity : FlutterActivity() {
                         result.success(null)
                     }
                     "launchStandByPreview" -> {
-                        startActivity(Intent(this, StandByActivity::class.java))
+                        val activeId = call.argument<String>("activeId")
+                        val intent = Intent(this, StandByActivity::class.java).apply {
+                            if (activeId != null) {
+                                putExtra("active_id", activeId)
+                            }
+                        }
+                        startActivity(intent)
                         result.success(null)
                     }
                     else -> result.notImplemented()

@@ -31,12 +31,14 @@ class StandByDeviceEvent {
   final bool isCharging;
   final double lux;
   final bool shouldClose;
+  final String? activeId;
 
   const StandByDeviceEvent({
     required this.batteryLevel,
     required this.isCharging,
     required this.lux,
     required this.shouldClose,
+    this.activeId,
   });
 
   factory StandByDeviceEvent.fromMap(Map<dynamic, dynamic> map) {
@@ -45,6 +47,7 @@ class StandByDeviceEvent {
       isCharging: map['isCharging'] as bool? ?? false,
       lux: (map['lux'] as num?)?.toDouble() ?? 100.0,
       shouldClose: map['shouldClose'] as bool? ?? false,
+      activeId: map['activeId'] as String?,
     );
   }
 }
@@ -131,9 +134,11 @@ class NativeBridge {
   }
 
   /// 直接拉起原生横屏待机 Activity 预览真实效果
-  static Future<void> launchStandByPreview() async {
+  static Future<void> launchStandByPreview({String? activeId}) async {
     try {
-      await _channel.invokeMethod<void>('launchStandByPreview');
+      await _channel.invokeMethod<void>('launchStandByPreview', {
+        'activeId': ?activeId,
+      });
     } catch (_) {}
   }
 

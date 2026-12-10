@@ -22,6 +22,17 @@ class WidgetsFace extends StatelessWidget {
     return names[(weekday - 1).clamp(0, 6)];
   }
 
+  FontWeight _dateFontWeight() {
+    switch (config.fontVariant) {
+      case FontStyleVariant.classic:
+        return FontWeight.w300;
+      case FontStyleVariant.heavy:
+        return FontWeight.w900;
+      case FontStyleVariant.rounded:
+        return FontWeight.w700;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final customText = config.sanitizedCustomText;
@@ -97,7 +108,7 @@ class WidgetsFace extends StatelessWidget {
                       style: TextStyle(
                         color: Colors.white,
                         fontSize: isCompact ? 16 : 30,
-                        fontWeight: FontWeight.w700,
+                        fontWeight: _dateFontWeight(),
                         height: 1.08,
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),

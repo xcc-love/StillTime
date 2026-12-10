@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../models/screensaver_config.dart';
 import '../services/config_storage.dart';
 import '../services/native_bridge.dart';
+import '../services/tts_service.dart';
 import '../widgets/screensavers/screensaver_renderer.dart';
 
 /// 全屏横屏待机展示页（路由 /standby）
@@ -14,8 +15,10 @@ class StandByScreen extends StatefulWidget {
   State<StandByScreen> createState() => _StandByScreenState();
 }
 
-class _StandByScreenState extends State<StandByScreen> {
-  ScreensaverConfig? _config;
+class _StandByScreenState extends State<StandByScreen>
+    with WidgetsBindingObserver {
+  List<ScreensaverConfig> _configs = const [];
+  int _activeIndex = 0;
   StreamSubscription<StandByDeviceEvent>? _eventSub;
   Timer? _burnInTimer;
 
@@ -36,21 +39,29 @@ class _StandByScreenState extends State<StandByScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     _loadActiveConfig();
     _subscribeNativeEvents();
     _startBurnInTimer();
   }
 
-  Future<void> _loadActiveConfig() async {
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _loadActiveConfig();
+    }
+  }
+
+  Future<void> _loadActiveConfig({String? overrideActiveId}) async {
     final configs = await ConfigStorage.loadConfigs();
-    final activeId = await ConfigStorage.loadActiveId();
-    final matched = configs.firstWhere(
-      (c) => c.id == activeId,
-      orElse: () => configs.first,
-    );
+    final activeId = overrideActiveId ?? await ConfigStorage.loadActiveId();
+    final idx = configs.indexWhere((c) => c.id == activeId);
     if (mounted) {
-      setState(() => _config = matched);
+      setState(() {
+        _configs = configs;
+        _activeIndex = idx >= 0 ? idx : 0;
+      });
     }
   }
 
@@ -60,6 +71,11 @@ class _StandByScreenState extends State<StandByScreen> {
       if (event.shouldClose) {
         _exitStandBy();
         return;
+      }
+      if (event.activeId != null &&
+          _configs.isNotEmpty &&
+          _configs[_activeIndex].id != event.activeId) {
+        _loadActiveConfig(overrideActiveId: event.activeId);
       }
       setState(() {
         _batteryLevel = event.batteryLevel;
@@ -71,7 +87,9 @@ class _StandByScreenState extends State<StandByScreen> {
 
   void _startBurnInTimer() {
     _burnInTimer = Timer.periodic(const Duration(minutes: 1), (_) {
-      if (!mounted || !(_config?.burnInProtection ?? true)) return;
+      if (_configs.isEmpty) return;
+      final cfg = _configs[_activeIndex];
+      if (!mounted || !cfg.burnInProtection) return;
       setState(() {
         _burnInStep = (_burnInStep + 1) % _offsets.length;
         _burnInOffset = _offsets[_burnInStep];
@@ -79,12 +97,22 @@ class _StandByScreenState extends State<StandByScreen> {
     });
   }
 
+  Future<void> _switchFace(int nextIndex) async {
+    if (_configs.isEmpty) return;
+    final targetIdx = (nextIndex + _configs.length) % _configs.length;
+    setState(() => _activeIndex = targetIdx);
+    await ConfigStorage.saveActiveId(_configs[targetIdx].id);
+  }
+
   void _exitStandBy() {
+    TtsService.stop();
     NativeBridge.closeStandByActivity();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    TtsService.stop();
     _eventSub?.cancel();
     _burnInTimer?.cancel();
     super.dispose();
@@ -92,11 +120,11 @@ class _StandByScreenState extends State<StandByScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final cfg = _config;
-    if (cfg == null) {
+    if (_configs.isEmpty) {
       return const Scaffold(backgroundColor: Colors.black);
     }
 
+    final cfg = _configs[_activeIndex];
     final forceNightRed = cfg.nightRedMode && _isLowLight;
 
     return Scaffold(
@@ -120,14 +148,49 @@ class _StandByScreenState extends State<StandByScreen> {
                 _burnInOffset.dy,
                 0,
               ),
-              child: ScreensaverRenderer(
-                config: cfg,
-                isCompact: false,
-                forceNightRed: forceNightRed,
-                batteryLevel: _batteryLevel,
-                isCharging: _isCharging,
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 320),
+                child: ScreensaverRenderer(
+                  key: ValueKey(cfg.id),
+                  config: cfg,
+                  isCompact: false,
+                  forceNightRed: forceNightRed,
+                  batteryLevel: _batteryLevel,
+                  isCharging: _isCharging,
+                  interactive: true,
+                ),
               ),
             ),
+
+            // 顶部居中屏保切换指示圆点（轻点圆点即可在待机下快速切换屏保）
+            Positioned(
+              top: 14,
+              left: 0,
+              right: 0,
+              child: Center(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: List.generate(_configs.length, (i) {
+                    final selected = i == _activeIndex;
+                    return GestureDetector(
+                      onTap: () => _switchFace(i),
+                      child: Container(
+                        margin: const EdgeInsets.symmetric(horizontal: 4),
+                        width: selected ? 16 : 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(999),
+                          color: selected
+                              ? Colors.white.withValues(alpha: 0.72)
+                              : Colors.white.withValues(alpha: 0.22),
+                        ),
+                      ),
+                    );
+                  }),
+                ),
+              ),
+            ),
+
             // 底部极浅手势提示
             Positioned(
               bottom: 10,

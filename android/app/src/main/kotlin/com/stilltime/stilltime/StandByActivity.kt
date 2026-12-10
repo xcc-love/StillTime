@@ -36,6 +36,7 @@ class StandByActivity : FlutterActivity(), SensorEventListener {
     private var lastBatteryLevel = 100
     private var lastIsCharging = false
     private var lastLux = 100f
+    private var pendingActiveId: String? = null
 
     private val closeAndBatteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -69,6 +70,7 @@ class StandByActivity : FlutterActivity(), SensorEventListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         StandByMonitorService.isStandByShowing = true
+        pendingActiveId = intent?.getStringExtra("active_id")
 
         // 允许在锁屏上展示并点亮屏幕，同时保持常亮
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
@@ -97,11 +99,19 @@ class StandByActivity : FlutterActivity(), SensorEventListener {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        pendingActiveId = intent.getStringExtra("active_id")
+        pushDeviceState()
+    }
+
     override fun onResume() {
         super.onResume()
         lightSensor?.let {
             sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL)
         }
+        pushDeviceState()
     }
 
     override fun onPause() {
@@ -158,7 +168,8 @@ class StandByActivity : FlutterActivity(), SensorEventListener {
                 "batteryLevel" to lastBatteryLevel,
                 "isCharging" to lastIsCharging,
                 "lux" to lastLux,
-                "shouldClose" to false
+                "shouldClose" to false,
+                "activeId" to pendingActiveId
             )
         )
     }

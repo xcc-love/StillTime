@@ -4,6 +4,7 @@ import '../../models/screensaver_config.dart';
 import 'widgets_face.dart';
 import 'float_face.dart';
 import 'flip_face.dart';
+import 'vocab_face.dart';
 
 /// 统一表盘渲染分发器（主卡片、两列缩略图、编辑预览、全屏待机共用）
 class ScreensaverRenderer extends StatefulWidget {
@@ -13,6 +14,7 @@ class ScreensaverRenderer extends StatefulWidget {
   final int batteryLevel;
   final bool isCharging;
   final bool liveTick;
+  final bool interactive;
 
   const ScreensaverRenderer({
     super.key,
@@ -22,6 +24,7 @@ class ScreensaverRenderer extends StatefulWidget {
     this.batteryLevel = 86,
     this.isCharging = false,
     this.liveTick = true,
+    this.interactive = false,
   });
 
   @override
@@ -58,7 +61,9 @@ class _ScreensaverRendererState extends State<ScreensaverRenderer> {
 
   @override
   Widget build(BuildContext context) {
-    final effectiveColor = widget.forceNightRed
+    // 夜间红光模式开关开启，或环境光线传感器触发暗光时，生效低刺激暗红光
+    final isNightRed = widget.forceNightRed || widget.config.nightRedMode;
+    final effectiveColor = isNightRed
         ? ScreensaverDefaults.nightRedColor
         : widget.config.accentColor;
 
@@ -86,6 +91,15 @@ class _ScreensaverRendererState extends State<ScreensaverRenderer> {
           now: _now,
           effectiveColor: effectiveColor,
           isCompact: widget.isCompact,
+        );
+        break;
+      case ScreensaverType.vocab:
+        face = VocabFace(
+          config: widget.config,
+          now: _now,
+          effectiveColor: effectiveColor,
+          isCompact: widget.isCompact,
+          interactive: widget.interactive,
         );
         break;
     }

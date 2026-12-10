@@ -1,11 +1,13 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'vocab_word.dart';
 
-/// 表盘类型枚举：双列小组件、流体巨幕文字、精密机械翻页
+/// 表盘与屏保类型枚举：双列小组件、流体巨幕文字、精密机械翻页、英语单词卡
 enum ScreensaverType {
   widgets,
   float,
   flip,
+  vocab,
 }
 
 /// 字体与排版风格枚举
@@ -50,7 +52,7 @@ class ScreensaverDefaults {
     AppleColorOption(id: 'crimson', name: '暗夜红光', hex: 0xFFFF453A),
   ];
 
-  /// 预设 3 款核心表盘配置
+  /// 预设核心屏保配置（含 3 款时钟与 1 款英语单词屏保）
   static List<ScreensaverConfig> initialConfigs() => const [
         ScreensaverConfig(
           id: 'widgets',
@@ -63,7 +65,7 @@ class ScreensaverDefaults {
           showDate: true,
           showSeconds: true,
           showBattery: true,
-          nightRedMode: true,
+          nightRedMode: false,
           burnInProtection: true,
           scale: 1.0,
         ),
@@ -78,7 +80,7 @@ class ScreensaverDefaults {
           showDate: true,
           showSeconds: false,
           showBattery: true,
-          nightRedMode: true,
+          nightRedMode: false,
           burnInProtection: true,
           scale: 1.0,
         ),
@@ -97,10 +99,33 @@ class ScreensaverDefaults {
           burnInProtection: true,
           scale: 1.0,
         ),
+        ScreensaverConfig(
+          id: 'vocab',
+          name: '英语单词卡',
+          desc: '四六级/考研/雅思 · 点击朗读与标星',
+          type: ScreensaverType.vocab,
+          customText: '每日词汇',
+          colorHex: 0xFF30D158,
+          fontVariant: FontStyleVariant.rounded,
+          showDate: true,
+          showSeconds: false,
+          showBattery: true,
+          nightRedMode: false,
+          burnInProtection: true,
+          scale: 1.0,
+          vocabBook: VocabBook.all,
+          vocabWordCount: 20,
+          vocabIntervalSec: 15,
+          vocabScheduleEnabled: false,
+          vocabStartHour: 8,
+          vocabEndHour: 22,
+          vocabShowPhonetic: true,
+          vocabShowExample: true,
+        ),
       ];
 }
 
-/// 单个屏保表盘的个性化配置模型
+/// 单个屏保的个性化配置模型
 class ScreensaverConfig {
   final String id;
   final String name;
@@ -116,6 +141,16 @@ class ScreensaverConfig {
   final bool burnInProtection;
   final double scale;
 
+  // 英语单词屏保专属设置
+  final VocabBook vocabBook;
+  final int vocabWordCount;
+  final int vocabIntervalSec;
+  final bool vocabScheduleEnabled;
+  final int vocabStartHour;
+  final int vocabEndHour;
+  final bool vocabShowPhonetic;
+  final bool vocabShowExample;
+
   const ScreensaverConfig({
     required this.id,
     required this.name,
@@ -130,17 +165,36 @@ class ScreensaverConfig {
     required this.nightRedMode,
     required this.burnInProtection,
     required this.scale,
+    this.vocabBook = VocabBook.all,
+    this.vocabWordCount = 20,
+    this.vocabIntervalSec = 15,
+    this.vocabScheduleEnabled = false,
+    this.vocabStartHour = 8,
+    this.vocabEndHour = 22,
+    this.vocabShowPhonetic = true,
+    this.vocabShowExample = true,
   });
 
   Color get accentColor => Color(colorHex);
 
-  /// 截断超长文字，保证表盘排版不溢出
+  /// 截断超长文字，保证排版不溢出
   String get sanitizedCustomText {
     final trimmed = customText.trim();
     if (trimmed.length <= ScreensaverDefaults.maxCustomTextLength) {
       return trimmed;
     }
     return trimmed.substring(0, ScreensaverDefaults.maxCustomTextLength);
+  }
+
+  /// 判断当前时刻是否在设定的单词展示时间段内
+  bool isWithinVocabSchedule(DateTime now) {
+    if (!vocabScheduleEnabled) return true;
+    final h = now.hour;
+    if (vocabStartHour <= vocabEndHour) {
+      return h >= vocabStartHour && h < vocabEndHour;
+    }
+    // 跨午夜时段（如 22:00 - 06:00）
+    return h >= vocabStartHour || h < vocabEndHour;
   }
 
   ScreensaverConfig copyWith({
@@ -153,6 +207,14 @@ class ScreensaverConfig {
     bool? nightRedMode,
     bool? burnInProtection,
     double? scale,
+    VocabBook? vocabBook,
+    int? vocabWordCount,
+    int? vocabIntervalSec,
+    bool? vocabScheduleEnabled,
+    int? vocabStartHour,
+    int? vocabEndHour,
+    bool? vocabShowPhonetic,
+    bool? vocabShowExample,
   }) {
     return ScreensaverConfig(
       id: id,
@@ -168,6 +230,14 @@ class ScreensaverConfig {
       nightRedMode: nightRedMode ?? this.nightRedMode,
       burnInProtection: burnInProtection ?? this.burnInProtection,
       scale: scale ?? this.scale,
+      vocabBook: vocabBook ?? this.vocabBook,
+      vocabWordCount: vocabWordCount ?? this.vocabWordCount,
+      vocabIntervalSec: vocabIntervalSec ?? this.vocabIntervalSec,
+      vocabScheduleEnabled: vocabScheduleEnabled ?? this.vocabScheduleEnabled,
+      vocabStartHour: vocabStartHour ?? this.vocabStartHour,
+      vocabEndHour: vocabEndHour ?? this.vocabEndHour,
+      vocabShowPhonetic: vocabShowPhonetic ?? this.vocabShowPhonetic,
+      vocabShowExample: vocabShowExample ?? this.vocabShowExample,
     );
   }
 
@@ -185,11 +255,20 @@ class ScreensaverConfig {
         'nightRedMode': nightRedMode,
         'burnInProtection': burnInProtection,
         'scale': scale,
+        'vocabBook': vocabBook.name,
+        'vocabWordCount': vocabWordCount,
+        'vocabIntervalSec': vocabIntervalSec,
+        'vocabScheduleEnabled': vocabScheduleEnabled,
+        'vocabStartHour': vocabStartHour,
+        'vocabEndHour': vocabEndHour,
+        'vocabShowPhonetic': vocabShowPhonetic,
+        'vocabShowExample': vocabShowExample,
       };
 
   factory ScreensaverConfig.fromJson(Map<String, dynamic> json) {
     final typeName = json['type'] as String? ?? 'widgets';
     final fontName = json['fontVariant'] as String? ?? 'rounded';
+    final bookName = json['vocabBook'] as String? ?? 'all';
     return ScreensaverConfig(
       id: json['id'] as String? ?? 'widgets',
       name: json['name'] as String? ?? '双列小组件',
@@ -207,9 +286,20 @@ class ScreensaverConfig {
       showDate: json['showDate'] as bool? ?? true,
       showSeconds: json['showSeconds'] as bool? ?? true,
       showBattery: json['showBattery'] as bool? ?? true,
-      nightRedMode: json['nightRedMode'] as bool? ?? true,
+      nightRedMode: json['nightRedMode'] as bool? ?? false,
       burnInProtection: json['burnInProtection'] as bool? ?? true,
       scale: (json['scale'] as num?)?.toDouble() ?? 1.0,
+      vocabBook: VocabBook.values.firstWhere(
+        (e) => e.name == bookName,
+        orElse: () => VocabBook.all,
+      ),
+      vocabWordCount: (json['vocabWordCount'] as num?)?.toInt() ?? 20,
+      vocabIntervalSec: (json['vocabIntervalSec'] as num?)?.toInt() ?? 15,
+      vocabScheduleEnabled: json['vocabScheduleEnabled'] as bool? ?? false,
+      vocabStartHour: (json['vocabStartHour'] as num?)?.toInt() ?? 8,
+      vocabEndHour: (json['vocabEndHour'] as num?)?.toInt() ?? 22,
+      vocabShowPhonetic: json['vocabShowPhonetic'] as bool? ?? true,
+      vocabShowExample: json['vocabShowExample'] as bool? ?? true,
     );
   }
 
