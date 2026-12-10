@@ -1,0 +1,89 @@
+package com.stilltime.stilltime
+
+import android.content.Intent
+import android.os.Build
+import com.stilltime.stilltime.service.StandByMonitorService
+import com.stilltime.stilltime.utils.PermissionHelper
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+
+/**
+ * 主配置页 Activity：负责与 Flutter UI 通信并控制原生后台监听服务
+ */
+class MainActivity : FlutterActivity() {
+
+    companion object {
+        private const val CONTROL_CHANNEL = "com.stilltime.stilltime/standby_control"
+    }
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CONTROL_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "getPermissionStatus" -> {
+                        result.success(PermissionHelper.getStatusMap(this))
+                    }
+                    "requestOverlayPermission" -> {
+                        PermissionHelper.requestOverlayPermission(this)
+                        result.success(null)
+                    }
+                    "requestBatteryOptimization" -> {
+                        PermissionHelper.requestBatteryOptimization(this)
+                        result.success(null)
+                    }
+                    "requestNotificationPermission" -> {
+                        PermissionHelper.requestNotificationPermission(this)
+                        result.success(null)
+                    }
+                    "openVendorSettings" -> {
+                        PermissionHelper.openVendorOrAppSettings(this)
+                        result.success(null)
+                    }
+                    "startMonitorService" -> {
+                        val requireCharging = call.argument<Boolean>("requireCharging") ?: false
+                        val intent = Intent(this, StandByMonitorService::class.java).apply {
+                            action = StandByMonitorService.ACTION_START
+                            putExtra(StandByMonitorService.EXTRA_REQUIRE_CHARGING, requireCharging)
+                        }
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            startForegroundService(intent)
+                        } else {
+                            startService(intent)
+                        }
+                        result.success(true)
+                    }
+                    "stopMonitorService" -> {
+                        val intent = Intent(this, StandByMonitorService::class.java).apply {
+                            action = StandByMonitorService.ACTION_STOP
+                        }
+                        startService(intent)
+                        result.success(null)
+                    }
+                    "updateTriggerConfig" -> {
+                        val requireCharging = call.argument<Boolean>("requireCharging") ?: false
+                        StandByMonitorService.persistState(
+                            this,
+                            active = StandByMonitorService.isRunning,
+                            requireCharging = requireCharging
+                        )
+                        if (StandByMonitorService.isRunning) {
+                            val intent = Intent(this, StandByMonitorService::class.java).apply {
+                                action = StandByMonitorService.ACTION_UPDATE_CONFIG
+                                putExtra(StandByMonitorService.EXTRA_REQUIRE_CHARGING, requireCharging)
+                            }
+                            startService(intent)
+                        }
+                        result.success(null)
+                    }
+                    "launchStandByPreview" -> {
+                        startActivity(Intent(this, StandByActivity::class.java))
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+    }
+}

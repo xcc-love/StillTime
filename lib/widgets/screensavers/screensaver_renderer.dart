@@ -1,0 +1,147 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import '../../models/screensaver_config.dart';
+import 'widgets_face.dart';
+import 'float_face.dart';
+import 'flip_face.dart';
+
+/// 统一表盘渲染分发器（主卡片、两列缩略图、编辑预览、全屏待机共用）
+class ScreensaverRenderer extends StatefulWidget {
+  final ScreensaverConfig config;
+  final bool isCompact;
+  final bool forceNightRed;
+  final int batteryLevel;
+  final bool isCharging;
+  final bool liveTick;
+
+  const ScreensaverRenderer({
+    super.key,
+    required this.config,
+    this.isCompact = false,
+    this.forceNightRed = false,
+    this.batteryLevel = 86,
+    this.isCharging = false,
+    this.liveTick = true,
+  });
+
+  @override
+  State<ScreensaverRenderer> createState() => _ScreensaverRendererState();
+}
+
+class _ScreensaverRendererState extends State<ScreensaverRenderer> {
+  late DateTime _now;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _now = DateTime.now();
+    if (widget.liveTick) {
+      _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (mounted) {
+          setState(() => _now = DateTime.now());
+        }
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  String _weekdayZh(int weekday) {
+    const names = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+    return names[(weekday - 1).clamp(0, 6)];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final effectiveColor = widget.forceNightRed
+        ? ScreensaverDefaults.nightRedColor
+        : widget.config.accentColor;
+
+    Widget face;
+    switch (widget.config.type) {
+      case ScreensaverType.widgets:
+        face = WidgetsFace(
+          config: widget.config,
+          now: _now,
+          effectiveColor: effectiveColor,
+          isCompact: widget.isCompact,
+        );
+        break;
+      case ScreensaverType.float:
+        face = FloatFace(
+          config: widget.config,
+          now: _now,
+          effectiveColor: effectiveColor,
+          isCompact: widget.isCompact,
+        );
+        break;
+      case ScreensaverType.flip:
+        face = FlipFace(
+          config: widget.config,
+          now: _now,
+          effectiveColor: effectiveColor,
+          isCompact: widget.isCompact,
+        );
+        break;
+    }
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        // 居中核心表盘
+        Center(child: face),
+        // 非紧凑模式下显示顶部状态角标（日期 + 电量/充电）
+        if (!widget.isCompact)
+          Positioned(
+            top: 14,
+            left: 20,
+            right: 20,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  widget.config.showDate
+                      ? '${_now.month}月${_now.day}日 ${_weekdayZh(_now.weekday)}'
+                      : '',
+                  style: TextStyle(
+                    color: effectiveColor.withValues(alpha: 0.72),
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                if (widget.config.showBattery)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (widget.isCharging)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 3),
+                          child: Icon(
+                            Icons.bolt_rounded,
+                            size: 14,
+                            color: effectiveColor.withValues(alpha: 0.82),
+                          ),
+                        ),
+                      Text(
+                        '${widget.batteryLevel}%',
+                        style: TextStyle(
+                          color: effectiveColor.withValues(alpha: 0.72),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
