@@ -116,6 +116,7 @@ class StandByActivity : FlutterActivity(), SensorEventListener {
 
     override fun onPause() {
         super.onPause()
+        pendingActiveId = null
         sensorManager?.unregisterListener(this)
     }
 
@@ -132,11 +133,17 @@ class StandByActivity : FlutterActivity(), SensorEventListener {
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CONTROL_CHANNEL)
             .setMethodCallHandler { call, result ->
-                if (call.method == "closeStandByActivity") {
-                    finish()
-                    result.success(null)
-                } else {
-                    result.notImplemented()
+                when (call.method) {
+                    "closeStandByActivity" -> {
+                        finish()
+                        result.success(null)
+                    }
+                    "getStandByLaunchActiveId" -> {
+                        val id = pendingActiveId
+                        pendingActiveId = null
+                        result.success(id)
+                    }
+                    else -> result.notImplemented()
                 }
             }
 

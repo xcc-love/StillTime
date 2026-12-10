@@ -55,8 +55,12 @@ class _StandByScreenState extends State<StandByScreen>
 
   Future<void> _loadActiveConfig({String? overrideActiveId}) async {
     final configs = await ConfigStorage.loadConfigs();
-    final activeId = overrideActiveId ?? await ConfigStorage.loadActiveId();
+    final launchId =
+        overrideActiveId == null ? await NativeBridge.getStandByLaunchActiveId() : null;
+    final activeId =
+        overrideActiveId ?? launchId ?? await ConfigStorage.loadActiveId();
     final idx = configs.indexWhere((c) => c.id == activeId);
+    debugPrint('[StandByScreen] loadActiveConfig activeId=$activeId idx=$idx');
     if (mounted) {
       setState(() {
         _configs = configs;
@@ -72,9 +76,7 @@ class _StandByScreenState extends State<StandByScreen>
         _exitStandBy();
         return;
       }
-      if (event.activeId != null &&
-          _configs.isNotEmpty &&
-          _configs[_activeIndex].id != event.activeId) {
+      if (event.activeId != null) {
         _loadActiveConfig(overrideActiveId: event.activeId);
       }
       setState(() {

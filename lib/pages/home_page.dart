@@ -272,10 +272,14 @@ class _HomePageState extends State<HomePage> {
                                       ),
                                     ),
                                     GestureDetector(
-                                      onTap: () =>
-                                          NativeBridge.launchStandByPreview(
-                                        activeId: active.id,
-                                      ),
+                                      onTap: () async {
+                                        await ConfigStorage.saveActiveId(
+                                          active.id,
+                                        );
+                                        await NativeBridge.launchStandByPreview(
+                                          activeId: active.id,
+                                        );
+                                      },
                                       child: const Text(
                                         '全屏预览 ↗',
                                         style: TextStyle(

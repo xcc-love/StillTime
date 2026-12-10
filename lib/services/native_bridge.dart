@@ -149,6 +149,15 @@ class NativeBridge {
     } catch (_) {}
   }
 
+  /// 查询启动 StandByActivity 时传入的当前表盘 ID
+  static Future<String?> getStandByLaunchActiveId() async {
+    try {
+      return await _channel.invokeMethod<String?>('getStandByLaunchActiveId');
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// 监听原生推送的设备状态事件流
   static Stream<StandByDeviceEvent> deviceEvents() {
     return _eventChannel.receiveBroadcastStream().map((event) {
