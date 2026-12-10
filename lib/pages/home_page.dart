@@ -299,9 +299,11 @@ class _HomePageState extends State<HomePage> {
                                   children: [
                                     TitaniumPreviewFrame(
                                       outerRadius: 26,
-                                      child: ScreensaverRenderer(
-                                        config: active,
-                                        isCompact: false,
+                                      child: IgnorePointer(
+                                        child: ScreensaverRenderer(
+                                          config: active,
+                                          isCompact: false,
+                                        ),
                                       ),
                                     ),
                                     const SizedBox(height: 12),
@@ -561,9 +563,11 @@ class _GridFaceCard extends StatelessWidget {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      ScreensaverRenderer(
-                        config: config,
-                        isCompact: true,
+                      IgnorePointer(
+                        child: ScreensaverRenderer(
+                          config: config,
+                          isCompact: true,
+                        ),
                       ),
                       if (isCurrent)
                         Positioned(
