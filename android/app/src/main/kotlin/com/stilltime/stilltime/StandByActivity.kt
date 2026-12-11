@@ -77,6 +77,7 @@ class StandByActivity : FlutterActivity(), SensorEventListener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        applyEnterTransition()
         StandByMonitorService.isStandByShowing = true
         pendingActiveId = intent?.getStringExtra("active_id")
 
@@ -117,6 +118,7 @@ class StandByActivity : FlutterActivity(), SensorEventListener {
 
     override fun onResume() {
         super.onResume()
+        StandByMonitorService.isStandByShowing = true
         lightSensor?.let {
             sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL)
         }
@@ -130,10 +132,46 @@ class StandByActivity : FlutterActivity(), SensorEventListener {
         super.onPause()
         pendingActiveId = null
         sensorManager?.unregisterListener(this)
+        if (isFinishing) {
+            StandByMonitorService.notifyStandByClosed(this)
+        } else {
+            StandByMonitorService.isStandByShowing = false
+        }
+    }
+
+    override fun finish() {
+        super.finish()
+        applyExitTransition()
+    }
+
+    private fun applyEnterTransition() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            overrideActivityTransition(
+                OVERRIDE_TRANSITION_OPEN,
+                R.anim.standby_fade_in,
+                R.anim.standby_fade_out
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            overridePendingTransition(R.anim.standby_fade_in, R.anim.standby_fade_out)
+        }
+    }
+
+    private fun applyExitTransition() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            overrideActivityTransition(
+                OVERRIDE_TRANSITION_CLOSE,
+                R.anim.standby_fade_in,
+                R.anim.standby_fade_out
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            overridePendingTransition(R.anim.standby_fade_in, R.anim.standby_fade_out)
+        }
     }
 
     override fun onDestroy() {
-        StandByMonitorService.isStandByShowing = false
+        StandByMonitorService.notifyStandByClosed(this)
         ttsManager?.shutdown()
         ttsManager = null
         try {

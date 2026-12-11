@@ -119,17 +119,12 @@ class _ScreensaverRendererState extends State<ScreensaverRenderer> {
         break;
     }
 
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        // 居中核心表盘
-        Center(child: face),
-        // 非紧凑模式下显示顶部状态角标（日期 + 电量/充电）
-        if (!widget.isCompact)
-          Positioned(
-            top: 14,
-            left: 20,
-            right: 20,
+    final hasTopStatus =
+        !widget.isCompact && (widget.config.showDate || widget.config.showBattery);
+
+    final topStatusWidget = hasTopStatus
+        ? Padding(
+            padding: const EdgeInsets.fromLTRB(18, 12, 18, 4),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -169,8 +164,40 @@ class _ScreensaverRendererState extends State<ScreensaverRenderer> {
                   ),
               ],
             ),
+          )
+        : const SizedBox.shrink();
+
+    // 漂浮帆船为全屏背景型屏保，采用 Stack 叠加并在内部预留顶部安全区
+    if (widget.config.type == ScreensaverType.sailboat) {
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          face,
+          if (hasTopStatus)
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: topStatusWidget,
+            ),
+        ],
+      );
+    }
+
+    // 其余屏保采用 Column 独立分区，物理隔离顶部状态栏与主体内容，彻底杜绝重合
+    if (hasTopStatus) {
+      return Column(
+        children: [
+          topStatusWidget,
+          Expanded(
+            child: ClipRect(
+              child: Center(child: face),
+            ),
           ),
-      ],
-    );
+        ],
+      );
+    }
+
+    return Center(child: face);
   }
 }

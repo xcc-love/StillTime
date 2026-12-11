@@ -11,11 +11,26 @@ enum ScreensaverType {
   sailboat,
 }
 
-/// 漂浮帆船氛围状态：白天、黄昏、夜晚
+/// 漂浮帆船氛围状态：自动、白天、黄昏、夜晚
 enum SailboatAtmosphere {
+  auto,
   day,
   dusk,
-  night,
+  night;
+
+  /// 根据当前时间解析实际生效的天色氛围
+  SailboatAtmosphere resolve(DateTime now) {
+    if (this != SailboatAtmosphere.auto) return this;
+    final minutes = now.hour * 60 + now.minute;
+    // 06:00 ~ 16:59 为白天，17:00 ~ 19:29 为黄昏，19:30 ~ 05:59 为夜晚
+    if (minutes >= 6 * 60 && minutes < 17 * 60) {
+      return SailboatAtmosphere.day;
+    }
+    if (minutes >= 17 * 60 && minutes < 19 * 60 + 30) {
+      return SailboatAtmosphere.dusk;
+    }
+    return SailboatAtmosphere.night;
+  }
 }
 
 /// 字体与排版风格枚举
@@ -144,7 +159,7 @@ class ScreensaverDefaults {
           nightRedMode: false,
           burnInProtection: true,
           scale: 1.0,
-          sailboatAtmosphere: SailboatAtmosphere.dusk,
+          sailboatAtmosphere: SailboatAtmosphere.auto,
           sailboatMotionEnabled: true,
         ),
       ];
@@ -202,7 +217,7 @@ class ScreensaverConfig {
     this.vocabEndHour = 22,
     this.vocabShowPhonetic = true,
     this.vocabShowExample = true,
-    this.sailboatAtmosphere = SailboatAtmosphere.dusk,
+    this.sailboatAtmosphere = SailboatAtmosphere.auto,
     this.sailboatMotionEnabled = true,
   });
 
@@ -307,7 +322,7 @@ class ScreensaverConfig {
     final typeName = json['type'] as String? ?? 'widgets';
     final fontName = json['fontVariant'] as String? ?? 'rounded';
     final bookName = json['vocabBook'] as String? ?? 'all';
-    final atmoName = json['sailboatAtmosphere'] as String? ?? 'dusk';
+    final atmoName = json['sailboatAtmosphere'] as String? ?? 'auto';
     return ScreensaverConfig(
       id: json['id'] as String? ?? 'widgets',
       name: json['name'] as String? ?? '双列小组件',
@@ -341,7 +356,7 @@ class ScreensaverConfig {
       vocabShowExample: json['vocabShowExample'] as bool? ?? true,
       sailboatAtmosphere: SailboatAtmosphere.values.firstWhere(
         (e) => e.name == atmoName,
-        orElse: () => SailboatAtmosphere.dusk,
+        orElse: () => SailboatAtmosphere.auto,
       ),
       sailboatMotionEnabled: json['sailboatMotionEnabled'] as bool? ?? true,
     );

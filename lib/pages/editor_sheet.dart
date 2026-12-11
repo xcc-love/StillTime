@@ -375,6 +375,7 @@ class _EditorSheetState extends State<EditorSheet> {
                   IosSegmentedControl<SailboatAtmosphere>(
                     value: _draft.sailboatAtmosphere,
                     items: const [
+                      (SailboatAtmosphere.auto, '自动'),
                       (SailboatAtmosphere.day, '白天'),
                       (SailboatAtmosphere.dusk, '黄昏'),
                       (SailboatAtmosphere.night, '夜晚'),

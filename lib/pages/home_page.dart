@@ -21,6 +21,7 @@ class _HomePageState extends State<HomePage> {
   bool _monitorEnabled = false;
   bool _requireCharging = false;
   bool _loaded = false;
+  bool _appeared = false;
 
   @override
   void initState() {
@@ -41,6 +42,10 @@ class _HomePageState extends State<HomePage> {
       _monitorEnabled = monitor;
       _requireCharging = reqCharge;
       _loaded = true;
+    });
+
+    Future.delayed(const Duration(milliseconds: 24), () {
+      if (mounted) setState(() => _appeared = true);
     });
 
     if (monitor) {
@@ -154,8 +159,12 @@ class _HomePageState extends State<HomePage> {
 
           SafeArea(
             child: !_loaded
-                ? const Center(child: CircularProgressIndicator())
-                : CustomScrollView(
+                ? const SizedBox.shrink()
+                : AnimatedOpacity(
+                    opacity: _appeared ? 1.0 : 0.0,
+                    duration: const Duration(milliseconds: 340),
+                    curve: Curves.easeOutCubic,
+                    child: CustomScrollView(
                     physics: const BouncingScrollPhysics(),
                     slivers: [
                       // 1. 顶部导航栏
@@ -496,6 +505,7 @@ class _HomePageState extends State<HomePage> {
                         ),
                       ),
                     ],
+                  ),
                   ),
           ),
         ],

@@ -325,9 +325,9 @@ class _VocabFaceState extends State<VocabFace> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final isSmallPreview = constraints.maxHeight < 250;
-        final wordSize = isSmallPreview ? 30.0 : 48.0;
-        final meaningSize = isSmallPreview ? 13.0 : 17.0;
-        final exampleSize = isSmallPreview ? 11.5 : 14.0;
+        final wordSize = isSmallPreview ? 26.0 : 48.0;
+        final meaningSize = isSmallPreview ? 12.0 : 17.0;
+        final exampleSize = isSmallPreview ? 11.0 : 14.0;
 
         return GestureDetector(
           behavior: HitTestBehavior.translucent,

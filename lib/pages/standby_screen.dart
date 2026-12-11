@@ -29,6 +29,7 @@ class _StandByScreenState extends State<StandByScreen>
   double _shakeImpulse = 0.0;
   Offset _burnInOffset = Offset.zero;
   int _burnInStep = 0;
+  bool _appeared = false;
 
   static const List<Offset> _offsets = [
     Offset(0, 0),
@@ -68,6 +69,9 @@ class _StandByScreenState extends State<StandByScreen>
         _configs = configs;
         _activeIndex = idx >= 0 ? idx : 0;
       });
+      Future.delayed(const Duration(milliseconds: 20), () {
+        if (mounted) setState(() => _appeared = true);
+      });
     }
   }
 
@@ -103,13 +107,6 @@ class _StandByScreenState extends State<StandByScreen>
     });
   }
 
-  Future<void> _switchFace(int nextIndex) async {
-    if (_configs.isEmpty) return;
-    final targetIdx = (nextIndex + _configs.length) % _configs.length;
-    setState(() => _activeIndex = targetIdx);
-    await ConfigStorage.saveActiveId(_configs[targetIdx].id);
-  }
-
   void _exitStandBy() {
     TtsService.stop();
     NativeBridge.closeStandByActivity();
@@ -135,7 +132,11 @@ class _StandByScreenState extends State<StandByScreen>
 
     return Scaffold(
       backgroundColor: Colors.black,
-      body: GestureDetector(
+      body: AnimatedOpacity(
+        opacity: _appeared ? 1.0 : 0.0,
+        duration: const Duration(milliseconds: 360),
+        curve: Curves.easeOutCubic,
+        child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onDoubleTap: _exitStandBy,
         onVerticalDragEnd: (details) {
@@ -170,35 +171,6 @@ class _StandByScreenState extends State<StandByScreen>
               ),
             ),
 
-            // 顶部居中屏保切换指示圆点（轻点圆点即可在待机下快速切换屏保）
-            Positioned(
-              top: 14,
-              left: 0,
-              right: 0,
-              child: Center(
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: List.generate(_configs.length, (i) {
-                    final selected = i == _activeIndex;
-                    return GestureDetector(
-                      onTap: () => _switchFace(i),
-                      child: Container(
-                        margin: const EdgeInsets.symmetric(horizontal: 4),
-                        width: selected ? 16 : 6,
-                        height: 6,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(999),
-                          color: selected
-                              ? Colors.white.withValues(alpha: 0.72)
-                              : Colors.white.withValues(alpha: 0.22),
-                        ),
-                      ),
-                    );
-                  }),
-                ),
-              ),
-            ),
-
             // 底部极浅手势提示
             Positioned(
               bottom: 10,
@@ -216,6 +188,7 @@ class _StandByScreenState extends State<StandByScreen>
             ),
           ],
         ),
+      ),
       ),
     );
   }

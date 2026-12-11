@@ -47,6 +47,18 @@ class StandByMonitorService : Service() {
         @Volatile
         var isStandByShowing: Boolean = false
 
+        @Volatile
+        var lastStandByClosedAtMs: Long = 0L
+
+        fun notifyStandByClosed(context: Context) {
+            isStandByShowing = false
+            lastStandByClosedAtMs = System.currentTimeMillis()
+            val intent = Intent(ACTION_STANDBY_CLOSED).setPackage(context.packageName)
+            context.sendBroadcast(intent)
+        }
+
+        private const val ACTION_STANDBY_CLOSED = "com.stilltime.action.STANDBY_CLOSED"
+
         fun persistState(context: Context, active: Boolean, requireCharging: Boolean) {
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
@@ -98,6 +110,9 @@ class StandByMonitorService : Service() {
                         handler.postDelayed(pauseSensorRunnable, 5000L)
                     }
                 }
+                ACTION_STANDBY_CLOSED -> {
+                    orientationDetector?.resetTriggerLock()
+                }
             }
         }
     }
@@ -121,6 +136,7 @@ class StandByMonitorService : Service() {
             addAction(Intent.ACTION_POWER_DISCONNECTED)
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(ACTION_STANDBY_CLOSED)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(systemReceiver, filter, RECEIVER_NOT_EXPORTED)
@@ -186,6 +202,8 @@ class StandByMonitorService : Service() {
     private fun handleLandscapeStable() {
         if (requireCharging && !isCharging) return
         if (isStandByShowing) return
+        // 手动退出后保留 2.5 秒冷却期，避免退出瞬间手机还横着立刻又弹起
+        if (System.currentTimeMillis() - lastStandByClosedAtMs < 2500L) return
         if (!PermissionHelper.isOverlayGranted(this)) return
 
         val launchIntent = Intent(this, StandByActivity::class.java).apply {

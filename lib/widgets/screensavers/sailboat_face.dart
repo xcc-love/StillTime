@@ -133,7 +133,9 @@ class _SailboatFaceState extends State<SailboatFace>
       );
     }
 
-    switch (widget.config.sailboatAtmosphere) {
+    final resolvedAtmosphere = widget.config.sailboatAtmosphere.resolve(widget.now);
+    switch (resolvedAtmosphere) {
+      case SailboatAtmosphere.auto:
       case SailboatAtmosphere.day:
         return const _AtmospherePalette(
           skyTop: Color(0xFF081421),
@@ -217,9 +219,9 @@ class _SailboatFaceState extends State<SailboatFace>
                   ),
                 ),
 
-                // 上半部悬浮极简时钟与短句
+                // 上半部悬浮极简时钟与短句（避开顶部日期与电量状态栏区域）
                 Positioned(
-                  top: widget.isCompact ? 10 : (isSmall ? 18 : 34),
+                  top: widget.isCompact ? 10 : (isSmall ? 34 : 46),
                   left: 0,
                   right: 0,
                   child: Column(
@@ -229,7 +231,7 @@ class _SailboatFaceState extends State<SailboatFace>
                         hhmm,
                         style: TextStyle(
                           color: pal.textColor,
-                          fontSize: widget.isCompact ? 22 : (isSmall ? 34 : 54),
+                          fontSize: widget.isCompact ? 22 : (isSmall ? 30 : 52),
                           fontWeight: _timeWeight(),
                           letterSpacing: -1.5,
                           height: 1.0,
