@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.Build
 import com.stilltime.stilltime.service.StandByMonitorService
 import com.stilltime.stilltime.utils.PermissionHelper
+import com.stilltime.stilltime.utils.TtsManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -17,8 +18,13 @@ class MainActivity : FlutterActivity() {
         private const val CONTROL_CHANNEL = "com.stilltime.stilltime/standby_control"
     }
 
+    private var ttsManager: TtsManager? = null
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        if (ttsManager == null) {
+            ttsManager = TtsManager(this)
+        }
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CONTROL_CHANNEL)
             .setMethodCallHandler { call, result ->
@@ -88,8 +94,22 @@ class MainActivity : FlutterActivity() {
                         startActivity(intent)
                         result.success(null)
                     }
+                    "ttsSpeak" -> {
+                        val text = call.argument<String>("text") ?: ""
+                        ttsManager?.speak(text, result) ?: result.success(null)
+                    }
+                    "ttsStop" -> {
+                        ttsManager?.stop()
+                        result.success(null)
+                    }
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    override fun onDestroy() {
+        ttsManager?.shutdown()
+        ttsManager = null
+        super.onDestroy()
     }
 }

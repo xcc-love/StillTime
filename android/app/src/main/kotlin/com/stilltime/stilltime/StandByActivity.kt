@@ -15,6 +15,7 @@ import android.view.Surface
 import android.view.WindowManager
 import kotlin.math.abs
 import com.stilltime.stilltime.service.StandByMonitorService
+import com.stilltime.stilltime.utils.TtsManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
@@ -43,6 +44,7 @@ class StandByActivity : FlutterActivity(), SensorEventListener {
     private var lastShakeImpulse = 0f
     private var prevAccelY = 0f
     private var pendingActiveId: String? = null
+    private var ttsManager: TtsManager? = null
 
     private val closeAndBatteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -132,6 +134,8 @@ class StandByActivity : FlutterActivity(), SensorEventListener {
 
     override fun onDestroy() {
         StandByMonitorService.isStandByShowing = false
+        ttsManager?.shutdown()
+        ttsManager = null
         try {
             unregisterReceiver(closeAndBatteryReceiver)
         } catch (_: Exception) {}
@@ -140,6 +144,9 @@ class StandByActivity : FlutterActivity(), SensorEventListener {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        if (ttsManager == null) {
+            ttsManager = TtsManager(this)
+        }
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CONTROL_CHANNEL)
             .setMethodCallHandler { call, result ->
@@ -152,6 +159,14 @@ class StandByActivity : FlutterActivity(), SensorEventListener {
                         val id = pendingActiveId
                         pendingActiveId = null
                         result.success(id)
+                    }
+                    "ttsSpeak" -> {
+                        val text = call.argument<String>("text") ?: ""
+                        ttsManager?.speak(text, result) ?: result.success(null)
+                    }
+                    "ttsStop" -> {
+                        ttsManager?.stop()
+                        result.success(null)
                     }
                     else -> result.notImplemented()
                 }
