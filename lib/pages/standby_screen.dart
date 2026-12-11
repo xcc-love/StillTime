@@ -94,12 +94,13 @@ class _StandByScreenState extends State<StandByScreen>
         _loadActiveConfig(overrideActiveId: event.activeId);
       }
       final nextLowLight = event.lux < 12.0;
-      final isSailboat = _configs.isNotEmpty &&
-          _configs[_activeIndex].type == ScreensaverType.sailboat;
+      final needsMotion = _configs.isNotEmpty &&
+          (_configs[_activeIndex].type == ScreensaverType.sailboat ||
+              _configs[_activeIndex].type == ScreensaverType.aiPet);
       final changed = _batteryLevel != event.batteryLevel ||
           _isCharging != event.isCharging ||
           _isLowLight != nextLowLight ||
-          (isSailboat &&
+          (needsMotion &&
               ((_tiltX - event.tiltX).abs() > 0.015 ||
                   event.shakeImpulse > 0.06));
       if (changed) {

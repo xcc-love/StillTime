@@ -2,7 +2,9 @@
 import 'package:flutter/services.dart';
 import '../models/screensaver_config.dart';
 import '../models/vocab_word.dart';
+import '../services/native_bridge.dart';
 import '../services/vocab_service.dart';
+import '../utils/wake_word_tokenizer.dart';
 import '../widgets/ios_controls.dart';
 import '../widgets/screensavers/screensaver_renderer.dart';
 import 'vocab_manager_sheet.dart';
@@ -52,6 +54,8 @@ class EditorSheet extends StatefulWidget {
 class _EditorSheetState extends State<EditorSheet> with WidgetsBindingObserver {
   late ScreensaverConfig _draft;
   late TextEditingController _textController;
+  late TextEditingController _wakeWordController;
+  String? _wakeWordError;
   int _starredCount = 0;
   bool _isPreviewActive = true;
 
@@ -62,12 +66,20 @@ class _EditorSheetState extends State<EditorSheet> with WidgetsBindingObserver {
     '早睡早起',
   ];
 
+  static const List<String> _presetWakeWords = [
+    '你好助手',
+    '小静小静',
+    '你好小静',
+    '嘿伙伴',
+  ];
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _draft = widget.initialConfig;
     _textController = TextEditingController(text: _draft.sanitizedCustomText);
+    _wakeWordController = TextEditingController(text: _draft.sanitizedWakeWord);
     if (_draft.type == ScreensaverType.vocab) {
       _refreshStarredCount();
     }
@@ -126,7 +138,49 @@ class _EditorSheetState extends State<EditorSheet> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _textController.dispose();
+    _wakeWordController.dispose();
     super.dispose();
+  }
+
+  void _applyWakeWord(String value) {
+    final clean = WakeWordTokenizer.sanitize(value);
+    if (_wakeWordController.text != clean) {
+      _wakeWordController.value = TextEditingValue(
+        text: clean,
+        selection: TextSelection.collapsed(offset: clean.length),
+      );
+    }
+    setState(() {
+      _draft = _draft.copyWith(aiWakeWord: clean);
+      _wakeWordError = (clean.length < WakeWordTokenizer.minLen)
+          ? '唤醒词需为 2~4 个汉字或字母'
+          : null;
+    });
+  }
+
+  Future<void> _onToggleWakeEnabled(bool enabled) async {
+    setState(() => _draft = _draft.copyWith(aiWakeEnabled: enabled));
+    if (enabled) {
+      final hasMic = await NativeBridge.checkMicPermission();
+      if (!hasMic) {
+        await NativeBridge.requestMicPermission();
+      }
+    }
+  }
+
+  void _trySubmit({required bool setAsActive}) {
+    if (_draft.type == ScreensaverType.aiPet && _draft.aiWakeEnabled) {
+      if (!WakeWordTokenizer.isValidLength(_wakeWordController.text)) {
+        setState(() => _wakeWordError = '请输入 2~4 个汉字或字母作为唤醒词');
+        return;
+      }
+    }
+    Navigator.of(context).pop(
+      EditorSheetResult(
+        updatedConfig: _draft,
+        setAsActive: setAsActive,
+      ),
+    );
   }
 
   void _applyText(String value) {
@@ -207,12 +261,8 @@ class _EditorSheetState extends State<EditorSheet> with WidgetsBindingObserver {
                       ),
                     ),
                     GestureDetector(
-                      onTap: () => Navigator.of(context).pop(
-                        EditorSheetResult(
-                          updatedConfig: _draft,
-                          setAsActive: widget.isCurrentlyActive,
-                        ),
-                      ),
+                      onTap: () =>
+                          _trySubmit(setAsActive: widget.isCurrentlyActive),
                       child: const Text(
                         '完成',
                         style: TextStyle(
@@ -425,29 +475,30 @@ class _EditorSheetState extends State<EditorSheet> with WidgetsBindingObserver {
 
                 const SizedBox(height: 22),
 
-                // 2. 数字与排版风格
-                Text(
-                  '数字与排版风格',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
-                    color: Colors.white.withValues(alpha: 0.6),
+                // 2. 数字与排版风格（AI 伴侣无需数字排版）
+                if (_draft.type != ScreensaverType.aiPet) ...[
+                  Text(
+                    '数字与排版风格',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                      color: Colors.white.withValues(alpha: 0.6),
+                    ),
                   ),
-                ),
-                const SizedBox(height: 10),
-                IosSegmentedControl<FontStyleVariant>(
-                  value: _draft.fontVariant,
-                  items: const [
-                    (FontStyleVariant.rounded, '圆润现代'),
-                    (FontStyleVariant.classic, '纤细经典'),
-                    (FontStyleVariant.heavy, '厚重冲击'),
-                  ],
-                  onChanged: (v) {
-                    setState(() => _draft = _draft.copyWith(fontVariant: v));
-                  },
-                ),
-
-                const SizedBox(height: 22),
+                  const SizedBox(height: 10),
+                  IosSegmentedControl<FontStyleVariant>(
+                    value: _draft.fontVariant,
+                    items: const [
+                      (FontStyleVariant.rounded, '圆润现代'),
+                      (FontStyleVariant.classic, '纤细经典'),
+                      (FontStyleVariant.heavy, '厚重冲击'),
+                    ],
+                    onChanged: (v) {
+                      setState(() => _draft = _draft.copyWith(fontVariant: v));
+                    },
+                  ),
+                  const SizedBox(height: 22),
+                ],
 
                 // 2.5 英语单词卡专属设置（仅 vocab 类型显示）
                 if (_draft.type == ScreensaverType.vocab) ...[
@@ -646,6 +697,218 @@ class _EditorSheetState extends State<EditorSheet> with WidgetsBindingObserver {
                   const SizedBox(height: 22),
                 ],
 
+                // 2.6 AI助手免提语音唤醒与唤醒词编辑（限制 2~4 个字）
+                if (_draft.type == ScreensaverType.aiPet) ...[
+                  const SizedBox(height: 22),
+                  Text(
+                    '语音唤醒设置',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                      color: Colors.white.withValues(alpha: 0.6),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Container(
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF2C2C2E).withValues(alpha: 0.72),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.06)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        IosSwitchRow(
+                          title: '免提语音唤醒',
+                          subtitle: '待机亮屏且解锁时，直接喊唤醒词即可响应',
+                          value: _draft.aiWakeEnabled,
+                          onChanged: _onToggleWakeEnabled,
+                        ),
+                        if (_draft.aiWakeEnabled) ...[
+                          Divider(
+                              height: 1,
+                              color: Colors.white.withValues(alpha: 0.06)),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Text(
+                                      '唤醒词（限制 2~4 个字）',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        color:
+                                            Colors.white.withValues(alpha: 0.85),
+                                      ),
+                                    ),
+                                    Text(
+                                      '${_wakeWordController.text.length}/${WakeWordTokenizer.maxLen}',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures()
+                                        ],
+                                        color: _wakeWordController.text.length <
+                                                WakeWordTokenizer.minLen
+                                            ? const Color(0xFFFF453A)
+                                            : Colors.white
+                                                .withValues(alpha: 0.45),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 8),
+                                TextField(
+                                  controller: _wakeWordController,
+                                  maxLength: WakeWordTokenizer.maxLen,
+                                  maxLengthEnforcement:
+                                      MaxLengthEnforcement.enforced,
+                                  onChanged: _applyWakeWord,
+                                  style: const TextStyle(
+                                      color: Colors.white, fontSize: 14.5),
+                                  decoration: InputDecoration(
+                                    counterText: '',
+                                    hintText: '输入 2~4 个汉字，如“你好助手”',
+                                    hintStyle: TextStyle(
+                                        color: Colors.white
+                                            .withValues(alpha: 0.3)),
+                                    errorText: _wakeWordError,
+                                    errorStyle: const TextStyle(
+                                        color: Color(0xFFFF453A),
+                                        fontSize: 11.5),
+                                    filled: true,
+                                    fillColor:
+                                        Colors.black.withValues(alpha: 0.32),
+                                    contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                      vertical: 11,
+                                    ),
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                      borderSide: BorderSide(
+                                        color: Colors.white
+                                            .withValues(alpha: 0.08),
+                                      ),
+                                    ),
+                                    enabledBorder: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                      borderSide: BorderSide(
+                                        color: Colors.white
+                                            .withValues(alpha: 0.08),
+                                      ),
+                                    ),
+                                    focusedBorder: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                      borderSide: const BorderSide(
+                                        color: Color(0xFF0A84FF),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 6,
+                                  children: _presetWakeWords.map((w) {
+                                    final selected =
+                                        _wakeWordController.text == w;
+                                    return GestureDetector(
+                                      onTap: () => _applyWakeWord(w),
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 5,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: selected
+                                              ? const Color(0xFF0A84FF)
+                                              : Colors.white
+                                                  .withValues(alpha: 0.07),
+                                          borderRadius:
+                                              BorderRadius.circular(999),
+                                        ),
+                                        child: Text(
+                                          w,
+                                          style: TextStyle(
+                                            fontSize: 11.5,
+                                            color: selected
+                                                ? Colors.white
+                                                : Colors.white
+                                                    .withValues(alpha: 0.72),
+                                          ),
+                                        ),
+                                      ),
+                                    );
+                                  }).toList(),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF2C2C2E).withValues(alpha: 0.56),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.06)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.tips_and_updates_rounded,
+                              size: 15,
+                              color: Colors.white.withValues(alpha: 0.78),
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              '唤醒方式与内置模式',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: Colors.white.withValues(alpha: 0.88),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        _AiGuideLine(
+                          title: '免提唤醒',
+                          desc:
+                              '待机亮屏且设备已解锁时，直接喊出“${_draft.sanitizedWakeWord}”，听到“叮”的提示音后说出指令即可。',
+                        ),
+                        const SizedBox(height: 6),
+                        const _AiGuideLine(
+                          title: '专注模式',
+                          desc: '说“陪我专注 25 分钟”，自动戴上耳机并开启底部进度条，结束时轻声提醒休息。',
+                        ),
+                        const SizedBox(height: 6),
+                        const _AiGuideLine(
+                          title: '侧目倒计时',
+                          desc: '说“倒计时 10 分钟”，双眼侧目注视右侧倒计时数字，归零后语音提醒。',
+                        ),
+                        const SizedBox(height: 6),
+                        const _AiGuideLine(
+                          title: '随机决策',
+                          desc: '说“抛硬币”、“掷骰子”或“来个随机数”，思考后展示结果并语音念出。',
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+
                 // 3. 小组件与护眼开关组
                 Text(
                   '小组件与护眼',
@@ -683,8 +946,21 @@ class _EditorSheetState extends State<EditorSheet> with WidgetsBindingObserver {
                               _draft.copyWith(sailboatMotionEnabled: v)),
                         ),
                       ],
+                      if (_draft.type == ScreensaverType.aiPet) ...[
+                        Divider(
+                            height: 1,
+                            color: Colors.white.withValues(alpha: 0.06)),
+                        IosSwitchRow(
+                          title: '随时间变化作息表情',
+                          subtitle: '23:00 - 06:00 自动进入困倦半眯眼与打哈欠',
+                          value: _draft.aiPetSleepSchedule,
+                          onChanged: (v) => setState(() =>
+                              _draft = _draft.copyWith(aiPetSleepSchedule: v)),
+                        ),
+                      ],
                       if (_draft.type != ScreensaverType.vocab &&
-                          _draft.type != ScreensaverType.sailboat) ...[
+                          _draft.type != ScreensaverType.sailboat &&
+                          _draft.type != ScreensaverType.aiPet) ...[
                         Divider(
                             height: 1,
                             color: Colors.white.withValues(alpha: 0.06)),
@@ -807,14 +1083,7 @@ class _EditorSheetState extends State<EditorSheet> with WidgetsBindingObserver {
                       borderRadius: BorderRadius.circular(16),
                     ),
                   ),
-                  onPressed: () {
-                    Navigator.of(context).pop(
-                      EditorSheetResult(
-                        updatedConfig: _draft,
-                        setAsActive: true,
-                      ),
-                    );
-                  },
+                  onPressed: () => _trySubmit(setAsActive: true),
                   child: const Text(
                     '设为当前待机屏幕',
                     style: TextStyle(
@@ -989,6 +1258,53 @@ class _HourStepper extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _AiGuideLine extends StatelessWidget {
+  final String title;
+  final String desc;
+
+  const _AiGuideLine({required this.title, required this.desc});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          margin: const EdgeInsets.only(top: 5),
+          width: 4,
+          height: 4,
+          decoration: BoxDecoration(
+            color: const Color(0xFF0A84FF).withValues(alpha: 0.85),
+            shape: BoxShape.circle,
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: RichText(
+            text: TextSpan(
+              style: TextStyle(
+                fontSize: 12,
+                height: 1.45,
+                color: Colors.white.withValues(alpha: 0.56),
+              ),
+              children: [
+                TextSpan(
+                  text: '$title：',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w500,
+                    color: Colors.white.withValues(alpha: 0.82),
+                  ),
+                ),
+                TextSpan(text: desc),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

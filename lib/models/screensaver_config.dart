@@ -1,14 +1,16 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import '../utils/wake_word_tokenizer.dart';
 import 'vocab_word.dart';
 
-/// 表盘与屏保类型枚举：双列小组件、流体巨幕文字、精密机械翻页、英语单词卡、漂浮帆船
+/// 卡片与屏保类型枚举：流体巨幕文字、双列小组件、精密机械翻页、英语单词卡、漂浮帆船、AI助手
 enum ScreensaverType {
   widgets,
   float,
   flip,
   vocab,
   sailboat,
+  aiPet,
 }
 
 /// 漂浮帆船氛围状态：自动、白天、黄昏、夜晚
@@ -124,6 +126,15 @@ class ScreensaverDefaults {
         ];
       case ScreensaverType.sailboat:
         return palettes;
+      case ScreensaverType.aiPet:
+        return const [
+          AppleColorOption(id: 'ice_white', name: '柔光银白', hex: 0xFFF2F5FA),
+          AppleColorOption(id: 'cyber_cyan', name: '极光电青', hex: 0xFF64D2FF),
+          AppleColorOption(id: 'peach', name: '甜桃珊瑚', hex: 0xFFFF8A80),
+          AppleColorOption(id: 'mint_pet', name: '薄荷微绿', hex: 0xFF5EEAD4),
+          AppleColorOption(id: 'amber_pet', name: '暖阳琥珀', hex: 0xFFFFB74D),
+          AppleColorOption(id: 'nebula', name: '星云淡紫', hex: 0xFFC4B5FD),
+        ];
     }
   }
 
@@ -224,6 +235,24 @@ class ScreensaverDefaults {
           sailboatAtmosphere: SailboatAtmosphere.auto,
           sailboatMotionEnabled: true,
         ),
+        ScreensaverConfig(
+          id: 'ai_pet',
+          name: 'AI助手',
+          desc: '免提语音唤醒 · 极简表情与指令陪伴',
+          type: ScreensaverType.aiPet,
+          customText: '随时都在',
+          colorHex: 0xFF64D2FF,
+          fontVariant: FontStyleVariant.rounded,
+          showDate: true,
+          showSeconds: false,
+          showBattery: true,
+          nightRedMode: false,
+          burnInProtection: true,
+          scale: 1.0,
+          aiPetSleepSchedule: true,
+          aiWakeEnabled: true,
+          aiWakeWord: WakeWordTokenizer.defaultWakeWord,
+        ),
       ];
 }
 
@@ -257,6 +286,11 @@ class ScreensaverConfig {
   final SailboatAtmosphere sailboatAtmosphere;
   final bool sailboatMotionEnabled;
 
+  // AI助手专属设置
+  final bool aiPetSleepSchedule;
+  final bool aiWakeEnabled;
+  final String aiWakeWord;
+
   const ScreensaverConfig({
     required this.id,
     required this.name,
@@ -281,6 +315,9 @@ class ScreensaverConfig {
     this.vocabShowExample = true,
     this.sailboatAtmosphere = SailboatAtmosphere.auto,
     this.sailboatMotionEnabled = true,
+    this.aiPetSleepSchedule = true,
+    this.aiWakeEnabled = true,
+    this.aiWakeWord = WakeWordTokenizer.defaultWakeWord,
   });
 
   Color get accentColor => Color(colorHex);
@@ -305,7 +342,19 @@ class ScreensaverConfig {
     return h >= vocabStartHour || h < vocabEndHour;
   }
 
+  /// 校验并返回合法的 2~4 字唤醒词
+  String get sanitizedWakeWord {
+    final clean = WakeWordTokenizer.sanitize(aiWakeWord);
+    if (clean.length >= WakeWordTokenizer.minLen &&
+        clean.length <= WakeWordTokenizer.maxLen) {
+      return clean;
+    }
+    return WakeWordTokenizer.defaultWakeWord;
+  }
+
   ScreensaverConfig copyWith({
+    String? name,
+    String? desc,
     String? customText,
     int? colorHex,
     FontStyleVariant? fontVariant,
@@ -325,11 +374,14 @@ class ScreensaverConfig {
     bool? vocabShowExample,
     SailboatAtmosphere? sailboatAtmosphere,
     bool? sailboatMotionEnabled,
+    bool? aiPetSleepSchedule,
+    bool? aiWakeEnabled,
+    String? aiWakeWord,
   }) {
     return ScreensaverConfig(
       id: id,
-      name: name,
-      desc: desc,
+      name: name ?? this.name,
+      desc: desc ?? this.desc,
       type: type,
       customText: customText ?? this.customText,
       colorHex: colorHex ?? this.colorHex,
@@ -351,6 +403,9 @@ class ScreensaverConfig {
       sailboatAtmosphere: sailboatAtmosphere ?? this.sailboatAtmosphere,
       sailboatMotionEnabled:
           sailboatMotionEnabled ?? this.sailboatMotionEnabled,
+      aiPetSleepSchedule: aiPetSleepSchedule ?? this.aiPetSleepSchedule,
+      aiWakeEnabled: aiWakeEnabled ?? this.aiWakeEnabled,
+      aiWakeWord: aiWakeWord ?? this.aiWakeWord,
     );
   }
 
@@ -378,6 +433,9 @@ class ScreensaverConfig {
         'vocabShowExample': vocabShowExample,
         'sailboatAtmosphere': sailboatAtmosphere.name,
         'sailboatMotionEnabled': sailboatMotionEnabled,
+        'aiPetSleepSchedule': aiPetSleepSchedule,
+        'aiWakeEnabled': aiWakeEnabled,
+        'aiWakeWord': sanitizedWakeWord,
       };
 
   factory ScreensaverConfig.fromJson(Map<String, dynamic> json) {
@@ -421,6 +479,9 @@ class ScreensaverConfig {
         orElse: () => SailboatAtmosphere.auto,
       ),
       sailboatMotionEnabled: json['sailboatMotionEnabled'] as bool? ?? true,
+      aiPetSleepSchedule: json['aiPetSleepSchedule'] as bool? ?? true,
+      aiWakeEnabled: json['aiWakeEnabled'] as bool? ?? true,
+      aiWakeWord: json['aiWakeWord'] as String? ?? WakeWordTokenizer.defaultWakeWord,
     );
   }
 

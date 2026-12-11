@@ -1,7 +1,11 @@
 package com.stilltime.stilltime
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import com.stilltime.stilltime.service.StandByMonitorService
 import com.stilltime.stilltime.utils.PermissionHelper
 import com.stilltime.stilltime.utils.TtsManager
@@ -96,10 +100,26 @@ class MainActivity : FlutterActivity() {
                     }
                     "ttsSpeak" -> {
                         val text = call.argument<String>("text") ?: ""
-                        ttsManager?.speak(text, result) ?: result.success(null)
+                        val lang = call.argument<String>("lang") ?: "en-US"
+                        ttsManager?.speak(text, lang, result) ?: result.success(null)
                     }
                     "ttsStop" -> {
                         ttsManager?.stop()
+                        result.success(null)
+                    }
+                    "checkMicPermission" -> {
+                        val granted = ContextCompat.checkSelfPermission(
+                            this,
+                            Manifest.permission.RECORD_AUDIO
+                        ) == PackageManager.PERMISSION_GRANTED
+                        result.success(granted)
+                    }
+                    "requestMicPermission" -> {
+                        ActivityCompat.requestPermissions(
+                            this,
+                            arrayOf(Manifest.permission.RECORD_AUDIO),
+                            2003
+                        )
                         result.success(null)
                     }
                     else -> result.notImplemented()

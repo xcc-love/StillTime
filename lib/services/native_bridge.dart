@@ -164,6 +164,64 @@ class NativeBridge {
     }
   }
 
+  /// 唤起原生语音识别（若处于锁屏状态会自动引导解锁后继续）
+  static Future<Map<String, dynamic>> startVoiceListen() async {
+    try {
+      final res =
+          await _channel.invokeMethod<Map<dynamic, dynamic>>('startVoiceListen');
+      if (res != null) {
+        return res.map((k, v) => MapEntry(k.toString(), v));
+      }
+    } catch (_) {}
+    return const {'status': 'error'};
+  }
+
+  /// 取消原生语音识别
+  static Future<void> cancelVoiceListen() async {
+    try {
+      await _channel.invokeMethod<void>('cancelVoiceListen');
+    } catch (_) {}
+  }
+
+  /// 检查是否已授予麦克风权限
+  static Future<bool> checkMicPermission() async {
+    try {
+      return await _channel.invokeMethod<bool>('checkMicPermission') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// 请求麦克风权限（用于开启免提语音唤醒时）
+  static Future<void> requestMicPermission() async {
+    try {
+      await _channel.invokeMethod<void>('requestMicPermission');
+    } catch (_) {}
+  }
+
+  /// 开启 16kHz 离线唤醒词音频流采集（仅解锁态前台有效）
+  static Future<bool> startWakeAudioStream() async {
+    try {
+      return await _channel.invokeMethod<bool>('startWakeAudioStream') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// 停止离线唤醒词音频流采集并释放麦克风
+  static Future<void> stopWakeAudioStream() async {
+    try {
+      await _channel.invokeMethod<void>('stopWakeAudioStream');
+    } catch (_) {}
+  }
+
+  /// 播放简短清脆的唤醒提示音
+  static Future<void> playWakeChime() async {
+    try {
+      await _channel.invokeMethod<void>('playWakeChime');
+    } catch (_) {}
+  }
+
   /// 监听原生推送的设备状态事件流
   static Stream<StandByDeviceEvent> deviceEvents() {
     return _eventChannel.receiveBroadcastStream().map((event) {

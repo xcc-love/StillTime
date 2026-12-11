@@ -6,6 +6,7 @@ import 'float_face.dart';
 import 'flip_face.dart';
 import 'vocab_face.dart';
 import 'sailboat_face.dart';
+import 'ai_pet_face.dart';
 
 /// 统一表盘渲染分发器（主卡片、两列缩略图、编辑预览、全屏待机共用）
 class ScreensaverRenderer extends StatefulWidget {
@@ -138,6 +139,17 @@ class _ScreensaverRendererState extends State<ScreensaverRenderer> {
           isCompact: widget.isCompact,
           enableAnimation: widget.liveTick,
           tiltX: widget.tiltX,
+          shakeImpulse: widget.shakeImpulse,
+        );
+        break;
+      case ScreensaverType.aiPet:
+        face = AiPetFace(
+          config: widget.config,
+          now: _now,
+          effectiveColor: effectiveColor,
+          isCompact: widget.isCompact,
+          enableAnimation: widget.liveTick,
+          interactive: widget.interactive,
           shakeImpulse: widget.shakeImpulse,
         );
         break;

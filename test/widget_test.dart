@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -5,6 +6,8 @@ import 'package:stilltime/main.dart';
 import 'package:stilltime/models/screensaver_config.dart';
 import 'package:stilltime/models/vocab_word.dart';
 import 'package:stilltime/services/vocab_service.dart';
+import 'package:stilltime/utils/pet_voice_parser.dart';
+import 'package:stilltime/utils/wake_word_tokenizer.dart';
 
 void main() {
   setUp(() {
@@ -44,14 +47,48 @@ void main() {
     expect(find.text('当前使用'), findsOneWidget);
 
     await tester.scrollUntilVisible(
-      find.text('漂浮小帆船'),
+      find.text('AI助手'),
       200,
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.text('双列小组件'), findsWidgets);
-    expect(find.text('流体巨幕文字'), findsOneWidget);
+    expect(find.text('流体巨幕文字'), findsWidgets);
     expect(find.text('精密机械翻页'), findsOneWidget);
     expect(find.text('英语单词卡'), findsOneWidget);
     expect(find.text('漂浮小帆船'), findsOneWidget);
+    expect(find.text('AI助手'), findsOneWidget);
+  });
+
+  test('唤醒词严格限制 2~4 个字且正确切分为模型声韵母音素', () {
+    expect(WakeWordTokenizer.isValidLength('好'), isFalse);
+    expect(WakeWordTokenizer.isValidLength('小助手'), isTrue);
+    expect(WakeWordTokenizer.isValidLength('你好助手'), isTrue);
+    expect(WakeWordTokenizer.isValidLength('你好小助手'), isFalse);
+
+    final tokensRaw = File('assets/kws/tokens.txt').readAsStringSync();
+    final validTokens = WakeWordTokenizer.parseValidTokens(tokensRaw);
+    expect(
+      WakeWordTokenizer.toKeywordLine('小爱同学', validTokens),
+      'x iǎo ài t óng x ué @小爱同学',
+    );
+    final defaultLine =
+        WakeWordTokenizer.toKeywordLine('你好助手', validTokens);
+    expect(defaultLine, isNotNull);
+    expect(defaultLine!.endsWith('@你好助手'), isTrue);
+  });
+
+  test('语音意图解析支持专注、倒计时与随机决策', () {
+    final focus = PetVoiceParser.parse('陪我专注 25 分钟');
+    expect(focus.type, PetVoiceModeType.focus);
+    expect(focus.duration, const Duration(minutes: 25));
+
+    final countdown = PetVoiceParser.parse('倒计时十分钟');
+    expect(countdown.type, PetVoiceModeType.countdown);
+    expect(countdown.duration, const Duration(minutes: 10));
+
+    expect(PetVoiceParser.parse('抛硬币').type, PetVoiceModeType.coin);
+    expect(PetVoiceParser.parse('帮我掷筛子').type, PetVoiceModeType.dice);
+    expect(
+        PetVoiceParser.parse('来个随机数').type, PetVoiceModeType.randomNumber);
   });
 }

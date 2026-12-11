@@ -16,6 +16,9 @@ import android.view.WindowManager
 import kotlin.math.abs
 import com.stilltime.stilltime.service.StandByMonitorService
 import com.stilltime.stilltime.utils.TtsManager
+import com.stilltime.stilltime.utils.VoiceRecognizerHelper
+import com.stilltime.stilltime.utils.WakeAudioRecorder
+import com.stilltime.stilltime.utils.WakeChimePlayer
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
@@ -30,6 +33,7 @@ class StandByActivity : FlutterActivity(), SensorEventListener {
     companion object {
         private const val CONTROL_CHANNEL = "com.stilltime.stilltime/standby_control"
         private const val EVENT_CHANNEL = "com.stilltime.stilltime/standby_events"
+        private const val AUDIO_PCM_CHANNEL = "com.stilltime.stilltime/audio_pcm_stream"
     }
 
     private var eventSink: EventChannel.EventSink? = null
@@ -47,6 +51,8 @@ class StandByActivity : FlutterActivity(), SensorEventListener {
     private var prevAccelY = 0f
     private var pendingActiveId: String? = null
     private var ttsManager: TtsManager? = null
+    private var voiceHelper: VoiceRecognizerHelper? = null
+    private var wakeRecorder: WakeAudioRecorder? = null
 
     private val closeAndBatteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -133,6 +139,7 @@ class StandByActivity : FlutterActivity(), SensorEventListener {
     override fun onPause() {
         super.onPause()
         pendingActiveId = null
+        wakeRecorder?.stop()
         sensorManager?.unregisterListener(this)
         if (isFinishing) {
             StandByMonitorService.notifyStandByClosed(this)
@@ -175,6 +182,10 @@ class StandByActivity : FlutterActivity(), SensorEventListener {
     override fun onDestroy() {
         StandByMonitorService.notifyStandByClosed(this)
         eventSink = null
+        wakeRecorder?.stop()
+        wakeRecorder = null
+        voiceHelper?.destroy()
+        voiceHelper = null
         ttsManager?.shutdown()
         ttsManager = null
         try {
@@ -188,6 +199,15 @@ class StandByActivity : FlutterActivity(), SensorEventListener {
         if (ttsManager == null) {
             ttsManager = TtsManager(this)
         }
+        if (voiceHelper == null) {
+            voiceHelper = VoiceRecognizerHelper(this)
+        }
+        if (wakeRecorder == null) {
+            wakeRecorder = WakeAudioRecorder(this)
+        }
+
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, AUDIO_PCM_CHANNEL)
+            .setStreamHandler(wakeRecorder)
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CONTROL_CHANNEL)
             .setMethodCallHandler { call, result ->
@@ -203,11 +223,34 @@ class StandByActivity : FlutterActivity(), SensorEventListener {
                     }
                     "ttsSpeak" -> {
                         val text = call.argument<String>("text") ?: ""
-                        ttsManager?.speak(text, result) ?: result.success(null)
+                        val lang = call.argument<String>("lang") ?: "en-US"
+                        ttsManager?.speak(text, lang, result) ?: result.success(null)
                     }
                     "ttsStop" -> {
                         ttsManager?.stop()
                         result.success(null)
+                    }
+                    "startVoiceListen" -> {
+                        voiceHelper?.startVoiceListen(result)
+                            ?: result.success(mapOf("status" to "unavailable"))
+                    }
+                    "cancelVoiceListen" -> {
+                        voiceHelper?.cancel()
+                        result.success(null)
+                    }
+                    "startWakeAudioStream" -> {
+                        val ok = wakeRecorder?.start() ?: false
+                        result.success(ok)
+                    }
+                    "stopWakeAudioStream" -> {
+                        wakeRecorder?.stop()
+                        result.success(null)
+                    }
+                    "checkMicPermission" -> {
+                        result.success(wakeRecorder?.hasRecordPermission() ?: false)
+                    }
+                    "playWakeChime" -> {
+                        WakeChimePlayer.play(result)
                     }
                     else -> result.notImplemented()
                 }
@@ -224,6 +267,15 @@ class StandByActivity : FlutterActivity(), SensorEventListener {
                     eventSink = null
                 }
             })
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        voiceHelper?.onRequestPermissionsResult(requestCode, grantResults)
     }
 
     override fun onSensorChanged(event: SensorEvent?) {
