@@ -8,6 +8,7 @@ class SailboatFace extends StatefulWidget {
   final DateTime now;
   final bool forceNightRed;
   final bool isCompact;
+  final bool enableAnimation;
   final double tiltX;
   final double shakeImpulse;
 
@@ -17,6 +18,7 @@ class SailboatFace extends StatefulWidget {
     required this.now,
     this.forceNightRed = false,
     this.isCompact = false,
+    this.enableAnimation = false,
     this.tiltX = 0.0,
     this.shakeImpulse = 0.0,
   });
@@ -45,7 +47,7 @@ class _SailboatFaceState extends State<SailboatFace>
       duration: const Duration(seconds: 60),
     )..addListener(_stepPhysics);
 
-    if (!widget.isCompact) {
+    if (widget.enableAnimation && !widget.isCompact) {
       _controller.repeat();
     }
   }
@@ -53,7 +55,17 @@ class _SailboatFaceState extends State<SailboatFace>
   @override
   void didUpdateWidget(covariant SailboatFace oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.config.sailboatMotionEnabled && widget.shakeImpulse > 0.08) {
+    if (oldWidget.enableAnimation != widget.enableAnimation) {
+      if (widget.enableAnimation && !widget.isCompact) {
+        _lastTick = DateTime.now();
+        _controller.repeat();
+      } else {
+        _controller.stop();
+      }
+    }
+    if (widget.enableAnimation &&
+        widget.config.sailboatMotionEnabled &&
+        widget.shakeImpulse > 0.08) {
       final dir = widget.tiltX >= 0 ? 1.0 : -1.0;
       _sloshVelocity += widget.shakeImpulse * 1.4 * dir;
       _waveBoost = (_waveBoost + widget.shakeImpulse * 0.85).clamp(0.0, 1.4);
@@ -90,9 +102,9 @@ class _SailboatFaceState extends State<SailboatFace>
     }
   }
 
-  /// 点击水面激起波浪
+  /// 点击水面激起波浪（仅开启动画时响应）
   void _triggerTapRipple() {
-    if (widget.isCompact) return;
+    if (!widget.enableAnimation || widget.isCompact) return;
     _sloshVelocity += (_boatXRatio > 0.5 ? -0.45 : 0.45);
     _waveBoost = (_waveBoost + 0.75).clamp(0.0, 1.4);
   }

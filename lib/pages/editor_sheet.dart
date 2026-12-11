@@ -121,10 +121,15 @@ class _EditorSheetState extends State<EditorSheet> {
   @override
   Widget build(BuildContext context) {
     final maxHeight = MediaQuery.of(context).size.height * 0.92;
-    final currentColorName = ScreensaverDefaults.palettes
+    final currentPalettes = ScreensaverDefaults.palettesFor(_draft.type);
+    final currentColorName = currentPalettes
         .firstWhere(
           (p) => p.hex == _draft.colorHex,
-          orElse: () => ScreensaverDefaults.palettes.first,
+          orElse: () => AppleColorOption(
+            id: 'custom',
+            name: '专属配色',
+            hex: _draft.colorHex,
+          ),
         )
         .name;
     final textLen = _draft.customText.length;
@@ -213,6 +218,8 @@ class _EditorSheetState extends State<EditorSheet> {
               child: ScreensaverRenderer(
                 config: _draft,
                 isCompact: false,
+                liveTick: true,
+                interactive: true,
               ),
             ),
           ),
@@ -228,7 +235,7 @@ class _EditorSheetState extends State<EditorSheet> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        '表盘自定义文字',
+                        '卡片自定义文字',
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w500,
@@ -356,6 +363,7 @@ class _EditorSheetState extends State<EditorSheet> {
                   const SizedBox(height: 12),
                   AppleColorSelector(
                     selectedHex: _draft.colorHex,
+                    options: currentPalettes,
                     onSelect: (option) {
                       setState(() {
                         _draft = _draft.copyWith(colorHex: option.hex);

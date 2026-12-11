@@ -96,6 +96,7 @@ class _ScreensaverRendererState extends State<ScreensaverRenderer> {
           now: _now,
           effectiveColor: effectiveColor,
           isCompact: widget.isCompact,
+          enableAnimation: widget.liveTick,
         );
         break;
       case ScreensaverType.vocab:
@@ -113,6 +114,7 @@ class _ScreensaverRendererState extends State<ScreensaverRenderer> {
           now: _now,
           forceNightRed: isNightRed,
           isCompact: widget.isCompact,
+          enableAnimation: widget.liveTick && widget.interactive,
           tiltX: widget.tiltX,
           shakeImpulse: widget.shakeImpulse,
         );

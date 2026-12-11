@@ -83,11 +83,13 @@ class TitaniumPreviewFrame extends StatelessWidget {
 /// 苹果双环色圈选择器
 class AppleColorSelector extends StatelessWidget {
   final int selectedHex;
+  final List<AppleColorOption> options;
   final ValueChanged<AppleColorOption> onSelect;
 
   const AppleColorSelector({
     super.key,
     required this.selectedHex,
+    required this.options,
     required this.onSelect,
   });
 
@@ -95,7 +97,7 @@ class AppleColorSelector extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: ScreensaverDefaults.palettes.map((option) {
+      children: options.map((option) {
         final selected = option.hex == selectedHex;
         return GestureDetector(
           onTap: () => onSelect(option),

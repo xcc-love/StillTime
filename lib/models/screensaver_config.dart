@@ -65,17 +65,61 @@ class ScreensaverDefaults {
   /// 夜间红光护眼色值
   static const Color nightRedColor = Color(0xFFFF3B30);
 
-  /// 预设 6 款苹果风格高质感强调色
+  /// 根据不同屏保的视觉特色，返回更加和谐的专属色板
+  static List<AppleColorOption> palettesFor(ScreensaverType type) {
+    switch (type) {
+      case ScreensaverType.widgets:
+        return const [
+          AppleColorOption(id: 'sand', name: '暖砂白', hex: 0xFFF2EDE4),
+          AppleColorOption(id: 'apricot', name: '落日杏', hex: 0xFFF5A65B),
+          AppleColorOption(id: 'mist_blue', name: '雾霭蓝', hex: 0xFF7AB8E8),
+          AppleColorOption(id: 'sage', name: '鼠尾草', hex: 0xFF72C49A),
+          AppleColorOption(id: 'lavender', name: '柔薰衣草', hex: 0xFFB49BF2),
+          AppleColorOption(id: 'coral', name: '珊瑚橘', hex: 0xFFF07B6E),
+        ];
+      case ScreensaverType.float:
+        return const [
+          AppleColorOption(id: 'glacier', name: '冰川银', hex: 0xFFD6E4FF),
+          AppleColorOption(id: 'sky_cyan', name: '晴空青', hex: 0xFF6BCBFF),
+          AppleColorOption(id: 'dawn_orange', name: '晨曦橙', hex: 0xFFFFB070),
+          AppleColorOption(id: 'mint', name: '薄荷碧', hex: 0xFF5CE0A8),
+          AppleColorOption(id: 'twilight', name: '暮光紫', hex: 0xFFC09BFF),
+          AppleColorOption(id: 'rose_glow', name: '晚霞粉', hex: 0xFFFF88A8),
+        ];
+      case ScreensaverType.flip:
+        return const [
+          AppleColorOption(id: 'brushed_silver', name: '拉丝银白', hex: 0xFFECEEF2),
+          AppleColorOption(id: 'champagne', name: '香槟钛金', hex: 0xFFE6C896),
+          AppleColorOption(id: 'braun_orange', name: '博朗橙', hex: 0xFFFF7A33),
+          AppleColorOption(id: 'steel_blue', name: '冷钢灰蓝', hex: 0xFF9AB4CC),
+          AppleColorOption(id: 'olive', name: '军表橄榄', hex: 0xFF94B88E),
+          AppleColorOption(id: 'ivory', name: '复古象牙', hex: 0xFFF5E6CA),
+        ];
+      case ScreensaverType.vocab:
+        return const [
+          AppleColorOption(id: 'parchment', name: '羊皮纸白', hex: 0xFFF4F1EA),
+          AppleColorOption(id: 'pine_green', name: '护眼松绿', hex: 0xFF6CD4A0),
+          AppleColorOption(id: 'calm_blue', name: '静谧天青', hex: 0xFF78C2F0),
+          AppleColorOption(id: 'warm_amber', name: '暖琥珀黄', hex: 0xFFF2B866),
+          AppleColorOption(id: 'lilac', name: '淡丁香紫', hex: 0xFFC2A8F5),
+          AppleColorOption(id: 'rose_gold', name: '浅玫瑰金', hex: 0xFFEFA39D),
+        ];
+      case ScreensaverType.sailboat:
+        return palettes;
+    }
+  }
+
+  /// 兼容默认色板列表
   static const List<AppleColorOption> palettes = [
-    AppleColorOption(id: 'titanium', name: '原色钛白', hex: 0xFFF5F5F7),
-    AppleColorOption(id: 'amber', name: '落日琥珀', hex: 0xFFFF9F0A),
-    AppleColorOption(id: 'ice', name: '冰川微蓝', hex: 0xFF64D2FF),
-    AppleColorOption(id: 'mint', name: '森系薄荷', hex: 0xFF30D158),
-    AppleColorOption(id: 'coral', name: '珊瑚暖粉', hex: 0xFFFF375F),
-    AppleColorOption(id: 'crimson', name: '暗夜红光', hex: 0xFFFF453A),
+    AppleColorOption(id: 'sand', name: '暖砂白', hex: 0xFFF2EDE4),
+    AppleColorOption(id: 'apricot', name: '落日杏', hex: 0xFFF5A65B),
+    AppleColorOption(id: 'sky_cyan', name: '晴空青', hex: 0xFF6BCBFF),
+    AppleColorOption(id: 'pine_green', name: '护眼松绿', hex: 0xFF6CD4A0),
+    AppleColorOption(id: 'twilight', name: '暮光紫', hex: 0xFFC09BFF),
+    AppleColorOption(id: 'rose_gold', name: '浅玫瑰金', hex: 0xFFEFA39D),
   ];
 
-  /// 预设核心屏保配置（含 3 款时钟与 1 款英语单词屏保）
+  /// 预设核心屏保配置（含 3 款时钟、1 款英语单词屏保与 1 款漂浮帆船）
   static List<ScreensaverConfig> initialConfigs() => const [
         ScreensaverConfig(
           id: 'widgets',
@@ -83,7 +127,7 @@ class ScreensaverDefaults {
           desc: '经典 StandBy · 指针与信息卡',
           type: ScreensaverType.widgets,
           customText: '保持专注',
-          colorHex: 0xFFFF9F0A,
+          colorHex: 0xFFF5A65B,
           fontVariant: FontStyleVariant.rounded,
           showDate: true,
           showSeconds: true,
@@ -98,7 +142,7 @@ class ScreensaverDefaults {
           desc: '饱满渐变数字 · 醒目自定义短句',
           type: ScreensaverType.float,
           customText: '此刻刚好',
-          colorHex: 0xFF64D2FF,
+          colorHex: 0xFF6BCBFF,
           fontVariant: FontStyleVariant.rounded,
           showDate: true,
           showSeconds: false,
@@ -113,10 +157,10 @@ class ScreensaverDefaults {
           desc: '金属转轴 · 铭牌短语展示',
           type: ScreensaverType.flip,
           customText: 'STAY STILL',
-          colorHex: 0xFFF5F5F7,
+          colorHex: 0xFFECEEF2,
           fontVariant: FontStyleVariant.heavy,
           showDate: true,
-          showSeconds: false,
+          showSeconds: true,
           showBattery: true,
           nightRedMode: false,
           burnInProtection: true,
@@ -128,7 +172,7 @@ class ScreensaverDefaults {
           desc: '四六级/考研/雅思 · 点击朗读与标星',
           type: ScreensaverType.vocab,
           customText: '每日词汇',
-          colorHex: 0xFF30D158,
+          colorHex: 0xFF6CD4A0,
           fontVariant: FontStyleVariant.rounded,
           showDate: true,
           showSeconds: false,

@@ -92,10 +92,10 @@ class _VocabFaceState extends State<VocabFace> {
     _restartAutoTimer();
   }
 
-  /// 重新开启自动切换倒计时（朗读期间或卡片不足 2 个时不开启）
+  /// 重新开启自动切换倒计时（仅在全屏待机/预览交互模式开启，主页与编辑预览不自动切换）
   void _restartAutoTimer() {
     _autoNextTimer?.cancel();
-    if (widget.isCompact || _deck.length <= 1) return;
+    if (!widget.interactive || widget.isCompact || _deck.length <= 1) return;
     if (_isSpeakingWord || _isSpeakingExample) return;
 
     final sec = widget.config.vocabIntervalSec.clamp(5, 120);

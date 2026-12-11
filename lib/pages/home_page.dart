@@ -7,7 +7,7 @@ import '../widgets/screensavers/screensaver_renderer.dart';
 import 'editor_sheet.dart';
 import 'permission_guide_sheet.dart';
 
-/// 主配置页：顶部全宽当前屏保 + 下方两列精选表盘网格
+/// 主配置页：顶部全宽当前卡片 + 下方两列精选卡片网格
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
 
@@ -119,10 +119,15 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     final active = _activeConfig;
-    final colorName = ScreensaverDefaults.palettes
+    final palette = ScreensaverDefaults.palettesFor(active.type);
+    final colorName = palette
         .firstWhere(
           (p) => p.hex == active.colorHex,
-          orElse: () => ScreensaverDefaults.palettes.first,
+          orElse: () => AppleColorOption(
+            id: 'custom',
+            name: '专属配色',
+            hex: active.colorHex,
+          ),
         )
         .name;
     final textSummary = active.sanitizedCustomText.isNotEmpty
@@ -133,14 +138,13 @@ class _HomePageState extends State<HomePage> {
       backgroundColor: Colors.black,
       body: Stack(
         children: [
-          // 顶部动态氛围光晕
+          // 顶部氛围光晕（静态展示，节省资源）
           Positioned(
             top: -110,
             left: 0,
             right: 0,
             child: Center(
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 600),
+              child: Container(
                 width: 340,
                 height: 220,
                 decoration: BoxDecoration(
@@ -312,6 +316,7 @@ class _HomePageState extends State<HomePage> {
                                         child: ScreensaverRenderer(
                                           config: active,
                                           isCompact: false,
+                                          liveTick: false,
                                         ),
                                       ),
                                     ),
@@ -376,7 +381,7 @@ class _HomePageState extends State<HomePage> {
                         ),
                       ),
 
-                      // 3. 精选表盘标题
+                      // 3. 精选卡片标题
                       SliverToBoxAdapter(
                         child: Padding(
                           padding: const EdgeInsets.fromLTRB(20, 26, 20, 12),
@@ -384,7 +389,7 @@ class _HomePageState extends State<HomePage> {
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               Text(
-                                '精选表盘',
+                                '精选卡片',
                                 style: TextStyle(
                                   fontSize: 13.5,
                                   fontWeight: FontWeight.w600,
@@ -557,6 +562,7 @@ class _GridFaceCard extends StatelessWidget {
                         child: ScreensaverRenderer(
                           config: config,
                           isCompact: true,
+                          liveTick: false,
                         ),
                       ),
                       if (isCurrent)

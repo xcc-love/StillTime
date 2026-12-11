@@ -1,12 +1,14 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../models/screensaver_config.dart';
 
-/// 表盘三：精密机械翻页（金属转轴翻页卡 + 底部极简铭牌文字）
+/// 卡片三：精密机械翻页（真实 3D 上下折叠翻页动效 + 铭牌短语）
 class FlipFace extends StatelessWidget {
   final ScreensaverConfig config;
   final DateTime now;
   final Color effectiveColor;
   final bool isCompact;
+  final bool enableAnimation;
 
   const FlipFace({
     super.key,
@@ -14,6 +16,7 @@ class FlipFace extends StatelessWidget {
     required this.now,
     required this.effectiveColor,
     this.isCompact = false,
+    this.enableAnimation = false,
   });
 
   String _pad2(int v) => v.toString().padLeft(2, '0');
@@ -36,10 +39,13 @@ class FlipFace extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final h = constraints.maxHeight;
-        final digitSize = isCompact ? (h * 0.28).clamp(20.0, 28.0) : (h * 0.34).clamp(40.0, 88.0);
+        final digitSize = isCompact
+            ? (h * 0.28).clamp(20.0, 28.0)
+            : (h * 0.34).clamp(40.0, 88.0);
         final padH = isCompact ? 10.0 : 20.0;
         final padV = isCompact ? 6.0 : 14.0;
         final radius = isCompact ? 8.0 : 16.0;
+        final canFlip = enableAnimation && !isCompact;
 
         return Transform.scale(
           scale: config.scale,
@@ -58,6 +64,7 @@ class FlipFace extends StatelessWidget {
                     padH: padH,
                     padV: padV,
                     radius: radius,
+                    enableAnimation: canFlip,
                   ),
                   Padding(
                     padding: EdgeInsets.symmetric(
@@ -81,6 +88,7 @@ class FlipFace extends StatelessWidget {
                     padH: padH,
                     padV: padV,
                     radius: radius,
+                    enableAnimation: canFlip,
                   ),
                   if (config.showSeconds && !isCompact) ...[
                     const SizedBox(width: 10),
@@ -92,6 +100,7 @@ class FlipFace extends StatelessWidget {
                       padH: 9,
                       padV: 6,
                       radius: 8,
+                      enableAnimation: canFlip,
                     ),
                   ],
                 ],
@@ -132,7 +141,8 @@ class FlipFace extends StatelessWidget {
   }
 }
 
-class _FlipCard extends StatelessWidget {
+/// 单个机械翻页数字单元，支持真实 3D 上下折叠翻页动画
+class _FlipCard extends StatefulWidget {
   final String value;
   final Color color;
   final double fontSize;
@@ -140,6 +150,7 @@ class _FlipCard extends StatelessWidget {
   final double padH;
   final double padV;
   final double radius;
+  final bool enableAnimation;
 
   const _FlipCard({
     required this.value,
@@ -149,13 +160,70 @@ class _FlipCard extends StatelessWidget {
     required this.padH,
     required this.padV,
     required this.radius,
+    required this.enableAnimation,
   });
 
   @override
-  Widget build(BuildContext context) {
+  State<_FlipCard> createState() => _FlipCardState();
+}
+
+class _FlipCardState extends State<_FlipCard>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late String _currentValue;
+  late String _previousValue;
+
+  @override
+  void initState() {
+    super.initState();
+    _currentValue = widget.value;
+    _previousValue = widget.value;
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 600),
+    )..addStatusListener((status) {
+        if (status == AnimationStatus.completed && mounted) {
+          setState(() => _previousValue = _currentValue);
+        }
+      });
+
+    // 进入全屏预览或待机时，触发一次入场翻页动画，立刻展现机械翻页质感
+    if (widget.enableAnimation) {
+      final numVal = int.tryParse(widget.value);
+      if (numVal != null) {
+        final prevNum = (numVal - 1 + 60) % 60;
+        _previousValue = prevNum.toString().padLeft(2, '0');
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _controller.forward(from: 0.0);
+        });
+      }
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _FlipCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.value != _currentValue) {
+      _previousValue = _currentValue;
+      _currentValue = widget.value;
+      if (widget.enableAnimation) {
+        _controller.forward(from: 0.0);
+      } else {
+        _previousValue = _currentValue;
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Widget _buildFullDigitCard(String text) {
     return Container(
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(radius),
+        borderRadius: BorderRadius.circular(widget.radius),
         gradient: const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
@@ -171,6 +239,45 @@ class _FlipCard extends StatelessWidget {
           color: Colors.white.withValues(alpha: 0.09),
           width: 0.8,
         ),
+      ),
+      padding: EdgeInsets.symmetric(
+        horizontal: widget.padH,
+        vertical: widget.padV,
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          color: widget.color,
+          fontSize: widget.fontSize,
+          fontWeight: widget.fontWeight,
+          height: 1.0,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHalf(String text, {required bool isTop, double darken = 0.0}) {
+    return ClipRect(
+      child: Align(
+        alignment: isTop ? Alignment.topCenter : Alignment.bottomCenter,
+        heightFactor: 0.5,
+        child: ColorFiltered(
+          colorFilter: ColorFilter.mode(
+            Colors.black.withValues(alpha: darken.clamp(0.0, 0.55)),
+            BlendMode.srcATop,
+          ),
+          child: _buildFullDigitCard(text),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(widget.radius),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.65),
@@ -179,32 +286,91 @@ class _FlipCard extends StatelessWidget {
           ),
         ],
       ),
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Padding(
-            padding: EdgeInsets.symmetric(horizontal: padH, vertical: padV),
-            child: Text(
-              value,
-              style: TextStyle(
-                color: color,
-                fontSize: fontSize,
-                fontWeight: fontWeight,
-                height: 1.0,
-                fontFeatures: const [FontFeature.tabularFigures()],
+      child: AnimatedBuilder(
+        animation: _controller,
+        builder: (context, _) {
+          final isAnimating = _controller.isAnimating;
+          final t = Curves.easeInOut.transform(_controller.value);
+
+          if (!isAnimating) {
+            return Stack(
+              alignment: Alignment.center,
+              children: [
+                _buildFullDigitCard(_currentValue),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  child: Container(
+                    height: 1.5,
+                    color: Colors.black.withValues(alpha: 0.88),
+                  ),
+                ),
+              ],
+            );
+          }
+
+          return Stack(
+            alignment: Alignment.center,
+            children: [
+              // 底层静态：上半部为新数字，下半部为旧数字
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _buildHalf(_currentValue, isTop: true),
+                  _buildHalf(_previousValue, isTop: false),
+                ],
               ),
-            ),
-          ),
-          // 机械中缝转轴线
-          Positioned(
-            left: 0,
-            right: 0,
-            child: Container(
-              height: 1.5,
-              color: Colors.black.withValues(alpha: 0.88),
-            ),
-          ),
-        ],
+
+              // 前半程（t < 0.5）：旧数字上半片绕中缝向屏幕前翻转 90°
+              if (t < 0.5)
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: Transform(
+                    alignment: Alignment.bottomCenter,
+                    transform: Matrix4.identity()
+                      ..setEntry(3, 2, 0.0055)
+                      ..rotateX(-(t * 2.0) * (math.pi / 2)),
+                    child: _buildHalf(
+                      _previousValue,
+                      isTop: true,
+                      darken: t * 1.1,
+                    ),
+                  ),
+                ),
+
+              // 后半程（t >= 0.5）：新数字下半片从水平面落定至 0°
+              if (t >= 0.5)
+                Positioned(
+                  bottom: 0,
+                  left: 0,
+                  right: 0,
+                  child: Transform(
+                    alignment: Alignment.topCenter,
+                    transform: Matrix4.identity()
+                      ..setEntry(3, 2, 0.0055)
+                      ..rotateX(((1.0 - t) * 2.0) * (math.pi / 2)),
+                    child: _buildHalf(
+                      _currentValue,
+                      isTop: false,
+                      darken: (1.0 - t) * 0.9,
+                    ),
+                  ),
+                ),
+
+              // 机械中缝转轴线
+              Positioned(
+                left: 0,
+                right: 0,
+                child: Container(
+                  height: 1.5,
+                  color: Colors.black.withValues(alpha: 0.88),
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
