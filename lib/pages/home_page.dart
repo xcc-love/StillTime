@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../models/screensaver_config.dart';
 import '../services/config_storage.dart';
 import '../services/native_bridge.dart';
@@ -57,9 +58,9 @@ class _HomePageState extends State<HomePage> {
   }
 
   ScreensaverConfig get _activeConfig => _configs.firstWhere(
-        (c) => c.id == _activeId,
-        orElse: () => _configs.first,
-      );
+    (c) => c.id == _activeId,
+    orElse: () => _configs.first,
+  );
 
   Future<void> _openEditor(ScreensaverConfig target) async {
     final result = await EditorSheet.show(
@@ -166,200 +167,211 @@ class _HomePageState extends State<HomePage> {
                     duration: const Duration(milliseconds: 340),
                     curve: Curves.easeOutCubic,
                     child: CustomScrollView(
-                    physics: const BouncingScrollPhysics(),
-                    slivers: [
-                      // 1. 顶部导航栏
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(20, 14, 20, 18),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const Text(
-                                      'StillTime',
-                                      style: TextStyle(
-                                        fontSize: 28,
-                                        fontWeight: FontWeight.w700,
-                                        letterSpacing: -0.8,
-                                        color: Colors.white,
+                      physics: const BouncingScrollPhysics(),
+                      slivers: [
+                        // 1. 顶部导航栏
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(20, 14, 20, 18),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      const Text(
+                                        'StillTime',
+                                        style: TextStyle(
+                                          fontSize: 28,
+                                          fontWeight: FontWeight.w700,
+                                          letterSpacing: -0.8,
+                                          color: Colors.white,
+                                        ),
                                       ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      _requireCharging
-                                          ? '充电且横置时自动唤醒'
-                                          : '横置即可唤醒 · 无需充电也可显示',
-                                      style: TextStyle(
-                                        fontSize: 12.5,
-                                        color:
-                                            Colors.white.withValues(alpha: 0.5),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-
-                      // 2. 顶部全宽区域：当前正在使用的屏保
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Padding(
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 4),
-                                child: Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    Text(
-                                      '当前使用',
-                                      style: TextStyle(
-                                        fontSize: 13.5,
-                                        fontWeight: FontWeight.w600,
-                                        color:
-                                            Colors.white.withValues(alpha: 0.9),
-                                      ),
-                                    ),
-                                    GestureDetector(
-                                      onTap: () async {
-                                        await ConfigStorage.saveActiveId(
-                                          active.id,
-                                        );
-                                        await NativeBridge.launchStandByPreview(
-                                          activeId: active.id,
-                                        );
-                                      },
-                                      child: const Text(
-                                        '全屏预览 ↗',
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        _requireCharging
+                                            ? '充电且横置时自动唤醒'
+                                            : '横置即可唤醒 · 无需充电也可显示',
                                         style: TextStyle(
                                           fontSize: 12.5,
-                                          fontWeight: FontWeight.w500,
-                                          color: Color(0xFF0A84FF),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(height: 10),
-                              GestureDetector(
-                                onTap: () => _openEditor(active),
-                                child: Column(
-                                  children: [
-                                    TitaniumPreviewFrame(
-                                      outerRadius: 26,
-                                      child: IgnorePointer(
-                                        child: ScreensaverRenderer(
-                                          config: active,
-                                          isCompact: false,
-                                          liveTick: false,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 12),
-                                    Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 6),
-                                      child: Row(
-                                        children: [
-                                          Expanded(
-                                            child: Column(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
-                                              children: [
-                                                Row(
-                                                  children: [
-                                                    Text(
-                                                      active.name,
-                                                      style: const TextStyle(
-                                                        fontSize: 15.5,
-                                                        fontWeight:
-                                                            FontWeight.w600,
-                                                        color: Colors.white,
-                                                      ),
-                                                    ),
-                                                    const SizedBox(width: 7),
-                                                    Container(
-                                                      width: 6,
-                                                      height: 6,
-                                                      decoration:
-                                                          const BoxDecoration(
-                                                        shape: BoxShape.circle,
-                                                        color:
-                                                            Color(0xFF30D158),
-                                                      ),
-                                                    ),
-                                                  ],
-                                                ),
-                                                const SizedBox(height: 3),
-                                                Text(
-                                                  '$colorName · $textSummary',
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: TextStyle(
-                                                    fontSize: 12,
-                                                    color: Colors.white
-                                                        .withValues(alpha: 0.45),
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
+                                          color: Colors.white.withValues(
+                                            alpha: 0.5,
                                           ),
-                                        ],
+                                        ),
                                       ),
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
-                      ),
 
-                      // 3. 精选卡片标题
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(20, 26, 20, 12),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                '精选卡片',
-                                style: TextStyle(
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: Colors.white.withValues(alpha: 0.9),
+                        // 2. 顶部全宽区域：当前正在使用的屏保
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 4,
+                                  ),
+                                  child: Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      Text(
+                                        '当前使用',
+                                        style: TextStyle(
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: Colors.white.withValues(
+                                            alpha: 0.9,
+                                          ),
+                                        ),
+                                      ),
+                                      GestureDetector(
+                                        onTap: () async {
+                                          await ConfigStorage.saveActiveId(
+                                            active.id,
+                                          );
+                                          await NativeBridge.launchStandByPreview(
+                                            activeId: active.id,
+                                          );
+                                        },
+                                        child: const Text(
+                                          '全屏预览 ↗',
+                                          style: TextStyle(
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w500,
+                                            color: Color(0xFF0A84FF),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                              ),
-                              Text(
-                                '${_configs.length} 款样式',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: Colors.white.withValues(alpha: 0.4),
+                                const SizedBox(height: 10),
+                                GestureDetector(
+                                  onTap: () => _openEditor(active),
+                                  child: Column(
+                                    children: [
+                                      TitaniumPreviewFrame(
+                                        outerRadius: 26,
+                                        child: IgnorePointer(
+                                          child: ScreensaverRenderer(
+                                            config: active,
+                                            isCompact: false,
+                                            liveTick: false,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 12),
+                                      Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 6,
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            Expanded(
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  Row(
+                                                    children: [
+                                                      Text(
+                                                        active.name,
+                                                        style: const TextStyle(
+                                                          fontSize: 15.5,
+                                                          fontWeight:
+                                                              FontWeight.w600,
+                                                          color: Colors.white,
+                                                        ),
+                                                      ),
+                                                      const SizedBox(width: 7),
+                                                      Container(
+                                                        width: 6,
+                                                        height: 6,
+                                                        decoration:
+                                                            const BoxDecoration(
+                                                              shape: BoxShape
+                                                                  .circle,
+                                                              color: Color(
+                                                                0xFF30D158,
+                                                              ),
+                                                            ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                  const SizedBox(height: 3),
+                                                  Text(
+                                                    '$colorName · $textSummary',
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: TextStyle(
+                                                      fontSize: 12,
+                                                      color: Colors.white
+                                                          .withValues(
+                                                            alpha: 0.45,
+                                                          ),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
-                      ),
 
-                      // 4. 下方两列布局网格
-                      SliverPadding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        sliver: SliverGrid(
-                          delegate: SliverChildBuilderDelegate(
-                            (context, index) {
+                        // 3. 精选卡片标题
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(20, 26, 20, 12),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  '精选卡片',
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: Colors.white.withValues(alpha: 0.9),
+                                  ),
+                                ),
+                                Text(
+                                  '${_configs.length} 款样式',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: Colors.white.withValues(alpha: 0.4),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+
+                        // 4. 下方两列布局网格
+                        SliverPadding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          sliver: SliverGrid(
+                            delegate: SliverChildBuilderDelegate((
+                              context,
+                              index,
+                            ) {
                               final item = _configs[index];
                               final isCurrent = item.id == _activeId;
                               return _GridFaceCard(
@@ -367,100 +379,101 @@ class _HomePageState extends State<HomePage> {
                                 isCurrent: isCurrent,
                                 onTap: () => _openEditor(item),
                               );
-                            },
-                            childCount: _configs.length,
-                          ),
-                          gridDelegate:
-                              const SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: 2,
-                            mainAxisSpacing: 12,
-                            crossAxisSpacing: 12,
-                            childAspectRatio: 1.06,
+                            }, childCount: _configs.length),
+                            gridDelegate:
+                                const SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount: 2,
+                                  mainAxisSpacing: 12,
+                                  crossAxisSpacing: 12,
+                                  childAspectRatio: 1.06,
+                                ),
                           ),
                         ),
-                      ),
 
-                      // 5. 底部设置入口
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 20, 16, 36),
-                          child: GestureDetector(
-                            onTap: () => PermissionGuideSheet.show(
-                              context,
-                              monitorEnabled: _monitorEnabled,
-                              requireCharging: _requireCharging,
-                              burnInEnabled: _burnInEnabled,
-                              onMonitorChanged: _onMonitorChanged,
-                              onRequireChargingChanged:
-                                  _onRequireChargingChanged,
-                              onBurnInChanged: _onBurnInChanged,
-                            ),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 14,
+                        // 5. 底部设置入口
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 20, 16, 36),
+                            child: GestureDetector(
+                              onTap: () => PermissionGuideSheet.show(
+                                context,
+                                monitorEnabled: _monitorEnabled,
+                                requireCharging: _requireCharging,
+                                burnInEnabled: _burnInEnabled,
+                                onMonitorChanged: _onMonitorChanged,
+                                onRequireChargingChanged:
+                                    _onRequireChargingChanged,
+                                onBurnInChanged: _onBurnInChanged,
                               ),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF1C1C1E),
-                                borderRadius: BorderRadius.circular(18),
-                                border: Border.all(
-                                  color: Colors.white.withValues(alpha: 0.08),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 14,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF1C1C1E),
+                                  borderRadius: BorderRadius.circular(18),
+                                  border: Border.all(
+                                    color: Colors.white.withValues(alpha: 0.08),
+                                  ),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      width: 34,
+                                      height: 34,
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFF0A84FF)
+                                            .withValues(alpha: 0.16),
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                      child: const Icon(
+                                        Icons.settings_rounded,
+                                        size: 18,
+                                        color: Color(0xFF0A84FF),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          const Text(
+                                            '设置',
+                                            style: TextStyle(
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w500,
+                                              color: Colors.white,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            '应用设置与权限检查',
+                                            style: TextStyle(
+                                              fontSize: 11.5,
+                                              color: Colors.white.withValues(
+                                                alpha: 0.45,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    Icon(
+                                      Icons.chevron_right_rounded,
+                                      color: Colors.white.withValues(
+                                        alpha: 0.4,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
-                              child: Row(
-                                children: [
-                                  Container(
-                                    width: 34,
-                                    height: 34,
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFF0A84FF)
-                                          .withValues(alpha: 0.16),
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                    child: const Icon(
-                                      Icons.settings_rounded,
-                                      size: 18,
-                                      color: Color(0xFF0A84FF),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        const Text(
-                                          '设置',
-                                          style: TextStyle(
-                                            fontSize: 14,
-                                            fontWeight: FontWeight.w500,
-                                            color: Colors.white,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 2),
-                                        Text(
-                                          '自动待机、防烧屏与权限检查',
-                                          style: TextStyle(
-                                            fontSize: 11.5,
-                                            color: Colors.white
-                                                .withValues(alpha: 0.45),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  Icon(
-                                    Icons.chevron_right_rounded,
-                                    color: Colors.white.withValues(alpha: 0.4),
-                                  ),
-                                ],
-                              ),
                             ),
                           ),
                         ),
-                      ),
-                    ],
-                  ),
+                      ],
+                    ),
                   ),
           ),
         ],

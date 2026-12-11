@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../services/native_bridge.dart';
 import '../widgets/ios_controls.dart';
 
@@ -134,9 +135,7 @@ class _PermissionGuideSheetState extends State<PermissionGuideSheet>
       decoration: const BoxDecoration(
         color: Color(0xFF1C1C1E),
         borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
-        border: Border(
-          top: BorderSide(color: Color(0x26FFFFFF), width: 0.8),
-        ),
+        border: Border(top: BorderSide(color: Color(0x26FFFFFF), width: 0.8)),
       ),
       child: SafeArea(
         top: false,
@@ -196,7 +195,9 @@ class _PermissionGuideSheetState extends State<PermissionGuideSheet>
                 decoration: BoxDecoration(
                   color: const Color(0xFF2C2C2E).withValues(alpha: 0.72),
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.06),
+                  ),
                 ),
                 child: Column(
                   children: [
@@ -207,7 +208,9 @@ class _PermissionGuideSheetState extends State<PermissionGuideSheet>
                       onChanged: _handleMonitorToggle,
                     ),
                     Divider(
-                        height: 1, color: Colors.white.withValues(alpha: 0.06)),
+                      height: 1,
+                      color: Colors.white.withValues(alpha: 0.06),
+                    ),
                     IosSwitchRow(
                       title: '仅在充电时触发',
                       subtitle: '关闭后，手机无需充电横置即可显示',
@@ -218,7 +221,9 @@ class _PermissionGuideSheetState extends State<PermissionGuideSheet>
                       },
                     ),
                     Divider(
-                        height: 1, color: Colors.white.withValues(alpha: 0.06)),
+                      height: 1,
+                      color: Colors.white.withValues(alpha: 0.06),
+                    ),
                     IosSwitchRow(
                       title: 'OLED 防烧屏位移',
                       subtitle: '每分钟像素级微幅移动保护屏幕',
@@ -245,7 +250,9 @@ class _PermissionGuideSheetState extends State<PermissionGuideSheet>
                 decoration: BoxDecoration(
                   color: const Color(0xFF2C2C2E).withValues(alpha: 0.72),
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.06),
+                  ),
                 ),
                 child: Column(
                   children: [
@@ -256,7 +263,9 @@ class _PermissionGuideSheetState extends State<PermissionGuideSheet>
                       onTap: () => NativeBridge.requestOverlayPermission(),
                     ),
                     Divider(
-                        height: 1, color: Colors.white.withValues(alpha: 0.06)),
+                      height: 1,
+                      color: Colors.white.withValues(alpha: 0.06),
+                    ),
                     _PermissionTile(
                       title: '后台通知权限',
                       subtitle: '前台保活服务需要展示低干扰状态通知',
@@ -264,7 +273,9 @@ class _PermissionGuideSheetState extends State<PermissionGuideSheet>
                       onTap: () => NativeBridge.requestNotificationPermission(),
                     ),
                     Divider(
-                        height: 1, color: Colors.white.withValues(alpha: 0.06)),
+                      height: 1,
+                      color: Colors.white.withValues(alpha: 0.06),
+                    ),
                     _PermissionTile(
                       title: '忽略电池优化',
                       subtitle: '防止息屏或后台时系统冻结横屏监听服务',
@@ -280,13 +291,16 @@ class _PermissionGuideSheetState extends State<PermissionGuideSheet>
                 onTap: () => NativeBridge.openVendorSettings(),
                 child: Container(
                   width: double.infinity,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 13,
+                  ),
                   decoration: BoxDecoration(
                     color: Colors.white.withValues(alpha: 0.06),
                     borderRadius: BorderRadius.circular(14),
-                    border:
-                        Border.all(color: Colors.white.withValues(alpha: 0.08)),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.08),
+                    ),
                   ),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
