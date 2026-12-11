@@ -24,8 +24,8 @@ class WakeAudioRecorder(private val activity: Activity) : EventChannel.StreamHan
     companion object {
         const val REQ_WAKE_MIC = 2002
         private const val SAMPLE_RATE = 16000
-        // 每次读取 1600 个采样点 (100ms = 3200 bytes)，兼顾低延迟与极低 CPU 开销
-        private const val CHUNK_BYTES = 3200
+        // 每次读取 800 个采样点 (50ms = 1600 bytes)，缩短唤醒响应延迟
+        private const val CHUNK_BYTES = 1600
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -82,8 +82,9 @@ class WakeAudioRecorder(private val activity: Activity) : EventChannel.StreamHan
 
         val bufferSize = maxOf(minBuf * 2, CHUNK_BYTES * 2)
         return try {
+            // 使用原始 MIC 声源，避免部分机型 VOICE_RECOGNITION 激进近场降噪过滤掉远距离或轻声人声
             val recorder = AudioRecord(
-                MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                MediaRecorder.AudioSource.MIC,
                 SAMPLE_RATE,
                 AudioFormat.CHANNEL_IN_MONO,
                 AudioFormat.ENCODING_PCM_16BIT,

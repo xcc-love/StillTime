@@ -298,6 +298,10 @@ class _AiPetFaceState extends State<AiPetFace>
         _startTimedMode(AiPetMood.countdown, intent.duration);
         await _speakZh('倒计时 ${_formatDurationZh(intent.duration)}，开始');
         return true;
+      case PetVoiceModeType.cancel:
+        final msg = _cancelTimedModeByVoice(rawText);
+        await _speakZh(msg);
+        return true;
       case PetVoiceModeType.coin:
         _runRandomDecision(
           title: '抛硬币',
@@ -323,6 +327,27 @@ class _AiPetFaceState extends State<AiPetFace>
         _showHint('识别到：“$rawText”');
         return false;
     }
+  }
+
+  /// 语音取消当前倒计时或专注状态
+  String _cancelTimedModeByVoice(String rawText) {
+    final current = _baseMood;
+    if (current != AiPetMood.focus && current != AiPetMood.countdown) {
+      return rawText.contains('倒计时')
+          ? '当前没有进行中的倒计时'
+          : (rawText.contains('专注') ? '当前没有进行中的专注' : '当前没有进行中的计时');
+    }
+
+    _countdownTimer?.cancel();
+    setState(() {
+      _baseMood = AiPetMood.idle;
+      _totalDuration = Duration.zero;
+      _remainingDuration = Duration.zero;
+      _statusHint = null;
+    });
+
+    if (current == AiPetMood.focus) return '好的，已取消专注';
+    return '好的，已取消倒计时';
   }
 
   void _startTimedMode(AiPetMood mood, Duration duration) {

@@ -14,6 +14,18 @@ class WakeWordTokenizer {
     'g', 'k', 'h', 'j', 'q', 'x', 'r', 'z',
     'c', 's', 'y', 'w',
   ];
+  static const Map<String, String> _digitToZh = {
+    '0': '零',
+    '1': '一',
+    '2': '二',
+    '3': '三',
+    '4': '四',
+    '5': '五',
+    '6': '六',
+    '7': '七',
+    '8': '八',
+    '9': '九',
+  };
 
   /// 校验唤醒词有效字符长度是否严格在 2~4 个字符范围内
   static bool isValidLength(String raw) {
@@ -21,7 +33,7 @@ class WakeWordTokenizer {
     return len >= minLen && len <= maxLen;
   }
 
-  /// 去除空白与标点，仅保留汉字与英文字母，并截断至最多 4 个字符
+  /// 去除空白与标点，仅保留汉字、英文字母与数字，并截断至最多 4 个字符
   static String sanitize(String raw) {
     final extracted = _extractValidChars(raw);
     if (extracted.length <= maxLen) return extracted;
@@ -29,7 +41,7 @@ class WakeWordTokenizer {
   }
 
   static String _extractValidChars(String raw) {
-    final matches = RegExp(r'[\u4e00-\u9fa5a-zA-Z]').allMatches(raw);
+    final matches = RegExp(r'[\u4e00-\u9fa5a-zA-Z0-9]').allMatches(raw);
     final buf = StringBuffer();
     for (final m in matches) {
       buf.write(m.group(0));
@@ -51,31 +63,32 @@ class WakeWordTokenizer {
     return set;
   }
 
-  /// 将 2~4 字唤醒词转换为 sherpa-onnx keywords.txt 单行格式，例如：
-  /// "小爱同学" -> "x iǎo ài t óng x ué @小爱同学"
+  /// 将 2~4 字唤醒词（支持中文、字母、数字）转换为 sherpa-onnx keywords.txt 单行格式
   static String? toKeywordLine(String wakeWord, Set<String> validTokens) {
     final clean = sanitize(wakeWord);
     if (clean.length < minLen) return null;
 
-    final rawSyllables = PinyinHelper.getPinyin(
-      clean,
-      separator: ' ',
-      format: PinyinFormat.WITH_TONE_MARK,
-    ).split(RegExp(r'\s+')).where((s) => s.isNotEmpty);
-
     final tokens = <String>[];
-    for (final raw in rawSyllables) {
-      // 单个英文字母在 tokens.txt 中为大写 A-Z
-      if (RegExp(r'^[a-zA-Z]$').hasMatch(raw)) {
-        final upper = raw.toUpperCase();
+    for (int i = 0; i < clean.length; i++) {
+      final ch = clean[i];
+      // 1. 英文字母对应 tokens.txt 中的大写 A-Z
+      if (RegExp(r'^[a-zA-Z]$').hasMatch(ch)) {
+        final upper = ch.toUpperCase();
         if (validTokens.contains(upper)) {
           tokens.add(upper);
+          continue;
         }
-        continue;
+        return null;
       }
 
-      final pyRaw = raw.trim().toLowerCase().replaceAll('v', 'ü');
-      if (pyRaw.isEmpty) continue;
+      // 2. 数字映射为中文读音后再切分声韵母
+      final hanzi = _digitToZh[ch] ?? ch;
+      final pyRaw = PinyinHelper.getPinyin(
+        hanzi,
+        separator: '',
+        format: PinyinFormat.WITH_TONE_MARK,
+      ).trim().toLowerCase().replaceAll('v', 'ü');
+      if (pyRaw.isEmpty) return null;
 
       final split = _splitSyllable(pyRaw, validTokens);
       if (split == null || split.isEmpty) {

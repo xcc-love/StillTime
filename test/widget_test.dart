@@ -75,6 +75,10 @@ void main() {
         WakeWordTokenizer.toKeywordLine('你好助手', validTokens);
     expect(defaultLine, isNotNull);
     expect(defaultLine!.endsWith('@你好助手'), isTrue);
+
+    final mixLine = WakeWordTokenizer.toKeywordLine('ST9号', validTokens);
+    expect(mixLine, isNotNull);
+    expect(mixLine!.startsWith('S T j iǔ h ào @ST9号'), isTrue);
   });
 
   test('语音意图解析支持专注、倒计时与随机决策', () {
@@ -90,5 +94,7 @@ void main() {
     expect(PetVoiceParser.parse('帮我掷筛子').type, PetVoiceModeType.dice);
     expect(
         PetVoiceParser.parse('来个随机数').type, PetVoiceModeType.randomNumber);
+    expect(PetVoiceParser.parse('取消倒计时').type, PetVoiceModeType.cancel);
+    expect(PetVoiceParser.parse('停止专注').type, PetVoiceModeType.cancel);
   });
 }

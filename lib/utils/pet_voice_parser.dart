@@ -1,7 +1,8 @@
-/// AI 伴侣语音指令解析出的模式类型
+/// AI助手语音指令解析出的模式类型
 enum PetVoiceModeType {
   focus,
   countdown,
+  cancel,
   coin,
   dice,
   randomNumber,
@@ -29,6 +30,12 @@ class PetVoiceParser {
     final text = raw.trim();
     if (text.isEmpty) {
       return PetVoiceIntent(type: PetVoiceModeType.unknown, rawText: text);
+    }
+
+    // 0. 优先识别取消/停止类指令（防止“取消倒计时”被误判为开启倒计时）
+    const cancelKeywords = ['取消', '停止', '关闭', '结束', '退出', '别专注', '不专注', '别倒计时', '不倒计时'];
+    if (cancelKeywords.any(text.contains)) {
+      return PetVoiceIntent(type: PetVoiceModeType.cancel, rawText: text);
     }
 
     // 1. 倒计时模式：包含“倒计时”

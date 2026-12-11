@@ -160,8 +160,8 @@ class WakeWordService {
         provider: 'cpu',
       ),
       keywordsFile: keywordsFile.path,
-      keywordsScore: 1.5,
-      keywordsThreshold: 0.22,
+      keywordsScore: 2.0,
+      keywordsThreshold: 0.11,
     );
 
     _spotter = sherpa.KeywordSpotter(config);
@@ -185,8 +185,19 @@ class WakeWordService {
     final bd = ByteData.sublistView(bytes);
     final count = bytes.length ~/ 2;
     final out = Float32List(count);
+    double peak = 0.0;
     for (int i = 0; i < count; i++) {
-      out[i] = bd.getInt16(i * 2, Endian.little) / 32768.0;
+      final v = bd.getInt16(i * 2, Endian.little) / 32768.0;
+      out[i] = v;
+      final absV = v < 0 ? -v : v;
+      if (absV > peak) peak = absV;
+    }
+    // 对远场或轻声语音进行安全软增益（仅在存在有效人声波动时放大，避免放大纯底噪）
+    if (peak > 0.008 && peak < 0.22) {
+      final gain = (0.35 / peak).clamp(1.0, 2.5);
+      for (int i = 0; i < count; i++) {
+        out[i] = (out[i] * gain).clamp(-1.0, 1.0);
+      }
     }
     return out;
   }

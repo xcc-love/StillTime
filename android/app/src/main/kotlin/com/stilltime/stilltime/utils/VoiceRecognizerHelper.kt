@@ -107,6 +107,7 @@ class VoiceRecognizerHelper(private val activity: Activity) {
     private fun beginRecognizing(result: MethodChannel.Result) {
         cancel()
         pendingResult = result
+        var latestPartialText = ""
         recognizer = SpeechRecognizer.createSpeechRecognizer(activity).apply {
             setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {}
@@ -116,20 +117,32 @@ class VoiceRecognizerHelper(private val activity: Activity) {
                 override fun onEndOfSpeech() {}
 
                 override fun onError(error: Int) {
-                    finishWith(mapOf("status" to "error", "code" to error))
+                    if (latestPartialText.isNotEmpty()) {
+                        finishWith(mapOf("status" to "ok", "text" to latestPartialText))
+                    } else {
+                        finishWith(mapOf("status" to "error", "code" to error))
+                    }
                 }
 
                 override fun onResults(results: Bundle?) {
                     val list = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     val text = list?.firstOrNull()?.trim() ?: ""
-                    if (text.isEmpty()) {
+                    val resolved = text.ifEmpty { latestPartialText }
+                    if (resolved.isEmpty()) {
                         finishWith(mapOf("status" to "empty"))
                     } else {
-                        finishWith(mapOf("status" to "ok", "text" to text))
+                        finishWith(mapOf("status" to "ok", "text" to resolved))
                     }
                 }
 
-                override fun onPartialResults(partialResults: Bundle?) {}
+                override fun onPartialResults(partialResults: Bundle?) {
+                    val list = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    val partial = list?.firstOrNull()?.trim() ?: ""
+                    if (partial.isNotEmpty()) {
+                        latestPartialText = partial
+                    }
+                }
+
                 override fun onEvent(eventType: Int, params: Bundle?) {}
             })
         }
@@ -138,6 +151,10 @@ class VoiceRecognizerHelper(private val activity: Activity) {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "zh-CN")
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 3000L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L)
         }
         recognizer?.startListening(intent)
     }

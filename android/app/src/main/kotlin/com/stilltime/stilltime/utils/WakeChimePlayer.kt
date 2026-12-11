@@ -55,8 +55,8 @@ object WakeChimePlayer {
                 track.write(pcm, 0, pcm.size)
                 track.play()
 
-                // 等待约 175ms 让短提示音完整衰减后再通知 Dart 层开启 SpeechRecognizer
-                Thread.sleep(175)
+                // 提示音主体响起后快速放行，避免吞掉用户紧接着说出的第一个字
+                Thread.sleep(105)
             } catch (_: Exception) {
                 // 提示音播放失败不阻断后续语音识别流程
             } finally {

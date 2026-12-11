@@ -773,7 +773,7 @@ class _EditorSheetState extends State<EditorSheet> with WidgetsBindingObserver {
                                       color: Colors.white, fontSize: 14.5),
                                   decoration: InputDecoration(
                                     counterText: '',
-                                    hintText: '输入 2~4 个汉字，如“你好助手”',
+                                    hintText: '输入 2~4 个字（支持中文、字母、数字）',
                                     hintStyle: TextStyle(
                                         color: Colors.white
                                             .withValues(alpha: 0.3)),
@@ -903,6 +903,11 @@ class _EditorSheetState extends State<EditorSheet> with WidgetsBindingObserver {
                         const _AiGuideLine(
                           title: '随机决策',
                           desc: '说“抛硬币”、“掷骰子”或“来个随机数”，思考后展示结果并语音念出。',
+                        ),
+                        const SizedBox(height: 6),
+                        const _AiGuideLine(
+                          title: '随时取消',
+                          desc: '专注或倒计时期间，说“取消专注”或“取消倒计时”即可立即结束。',
                         ),
                       ],
                     ),
