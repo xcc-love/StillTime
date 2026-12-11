@@ -40,7 +40,9 @@ class StandByActivity : FlutterActivity(), SensorEventListener {
     private var lastBatteryLevel = 100
     private var lastIsCharging = false
     private var lastLux = 100f
+    private var lastSentLux = -1f
     private var lastTiltX = 0f
+    private var lastSentTiltX = 0f
     private var lastShakeImpulse = 0f
     private var prevAccelY = 0f
     private var pendingActiveId: String? = null
@@ -123,7 +125,7 @@ class StandByActivity : FlutterActivity(), SensorEventListener {
             sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL)
         }
         accelSensor?.let {
-            sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME)
+            sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_UI)
         }
         pushDeviceState()
     }
@@ -172,6 +174,7 @@ class StandByActivity : FlutterActivity(), SensorEventListener {
 
     override fun onDestroy() {
         StandByMonitorService.notifyStandByClosed(this)
+        eventSink = null
         ttsManager?.shutdown()
         ttsManager = null
         try {
@@ -227,7 +230,10 @@ class StandByActivity : FlutterActivity(), SensorEventListener {
         when (event?.sensor?.type) {
             Sensor.TYPE_LIGHT -> {
                 lastLux = event.values.firstOrNull() ?: 100f
-                pushDeviceState()
+                if (lastSentLux < 0f || abs(lastLux - lastSentLux) > 2.5f) {
+                    lastSentLux = lastLux
+                    pushDeviceState()
+                }
             }
             Sensor.TYPE_ACCELEROMETER -> {
                 val rawY = event.values.getOrNull(1) ?: 0f
@@ -245,7 +251,11 @@ class StandByActivity : FlutterActivity(), SensorEventListener {
                 prevAccelY = signedY
                 lastTiltX = normalizedTilt
                 lastShakeImpulse = (delta / 9.81f).coerceIn(0f, 1.5f)
-                pushDeviceState()
+                // 死区过滤：静置时避免高频跨端推送，显著降低 CPU 与发热
+                if (abs(lastTiltX - lastSentTiltX) > 0.02f || lastShakeImpulse > 0.06f) {
+                    lastSentTiltX = lastTiltX
+                    pushDeviceState()
+                }
             }
         }
     }

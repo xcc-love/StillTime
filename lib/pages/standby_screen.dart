@@ -29,7 +29,9 @@ class _StandByScreenState extends State<StandByScreen>
   double _shakeImpulse = 0.0;
   Offset _burnInOffset = Offset.zero;
   int _burnInStep = 0;
+  bool _burnInEnabled = true;
   bool _appeared = false;
+  bool _isVisible = true;
 
   static const List<Offset> _offsets = [
     Offset(0, 0),
@@ -51,13 +53,18 @@ class _StandByScreenState extends State<StandByScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
+    final visible = state == AppLifecycleState.resumed;
+    if (mounted && _isVisible != visible) {
+      setState(() => _isVisible = visible);
+    }
+    if (visible) {
       _loadActiveConfig();
     }
   }
 
   Future<void> _loadActiveConfig({String? overrideActiveId}) async {
     final configs = await ConfigStorage.loadConfigs();
+    final burnIn = await ConfigStorage.loadBurnInEnabled();
     final launchId =
         overrideActiveId == null ? await NativeBridge.getStandByLaunchActiveId() : null;
     final activeId =
@@ -67,6 +74,7 @@ class _StandByScreenState extends State<StandByScreen>
     if (mounted) {
       setState(() {
         _configs = configs;
+        _burnInEnabled = burnIn;
         _activeIndex = idx >= 0 ? idx : 0;
       });
       Future.delayed(const Duration(milliseconds: 20), () {
@@ -85,21 +93,31 @@ class _StandByScreenState extends State<StandByScreen>
       if (event.activeId != null) {
         _loadActiveConfig(overrideActiveId: event.activeId);
       }
-      setState(() {
-        _batteryLevel = event.batteryLevel;
-        _isCharging = event.isCharging;
-        _isLowLight = event.lux < 12.0;
-        _tiltX = event.tiltX;
-        _shakeImpulse = event.shakeImpulse;
-      });
+      final nextLowLight = event.lux < 12.0;
+      final isSailboat = _configs.isNotEmpty &&
+          _configs[_activeIndex].type == ScreensaverType.sailboat;
+      final changed = _batteryLevel != event.batteryLevel ||
+          _isCharging != event.isCharging ||
+          _isLowLight != nextLowLight ||
+          (isSailboat &&
+              ((_tiltX - event.tiltX).abs() > 0.015 ||
+                  event.shakeImpulse > 0.06));
+      if (changed) {
+        setState(() {
+          _batteryLevel = event.batteryLevel;
+          _isCharging = event.isCharging;
+          _isLowLight = nextLowLight;
+          _tiltX = event.tiltX;
+          _shakeImpulse = event.shakeImpulse;
+        });
+      }
     });
   }
 
   void _startBurnInTimer() {
     _burnInTimer = Timer.periodic(const Duration(minutes: 1), (_) {
       if (_configs.isEmpty) return;
-      final cfg = _configs[_activeIndex];
-      if (!mounted || !cfg.burnInProtection) return;
+      if (!mounted || !_burnInEnabled) return;
       setState(() {
         _burnInStep = (_burnInStep + 1) % _offsets.length;
         _burnInOffset = _offsets[_burnInStep];
@@ -164,7 +182,8 @@ class _StandByScreenState extends State<StandByScreen>
                   forceNightRed: forceNightRed,
                   batteryLevel: _batteryLevel,
                   isCharging: _isCharging,
-                  interactive: true,
+                  liveTick: _isVisible,
+                  interactive: _isVisible,
                   tiltX: _tiltX,
                   shakeImpulse: _shakeImpulse,
                 ),

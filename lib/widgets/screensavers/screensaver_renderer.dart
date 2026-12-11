@@ -45,12 +45,36 @@ class _ScreensaverRendererState extends State<ScreensaverRenderer> {
     super.initState();
     _now = DateTime.now();
     if (widget.liveTick) {
-      _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-        if (mounted) {
-          setState(() => _now = DateTime.now());
-        }
-      });
+      _startTimer();
     }
+  }
+
+  @override
+  void didUpdateWidget(covariant ScreensaverRenderer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.liveTick != widget.liveTick) {
+      if (widget.liveTick) {
+        _now = DateTime.now();
+        _startTimer();
+      } else {
+        _timer?.cancel();
+        _timer = null;
+      }
+    }
+  }
+
+  void _startTimer() {
+    _timer?.cancel();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      final next = DateTime.now();
+      // 未开启秒数且非单词卡/帆船时，仅在分钟跳变时才触发重建，大幅减少无效渲染
+      final needsPerSecond = widget.config.showSeconds ||
+          widget.config.type == ScreensaverType.vocab;
+      if (needsPerSecond || next.minute != _now.minute) {
+        setState(() => _now = next);
+      }
+    });
   }
 
   @override
@@ -59,10 +83,7 @@ class _ScreensaverRendererState extends State<ScreensaverRenderer> {
     super.dispose();
   }
 
-  String _weekdayZh(int weekday) {
-    const names = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
-    return names[(weekday - 1).clamp(0, 6)];
-  }
+  String _weekdayZh(int weekday) => FontStyleVariant.weekdayZh(weekday);
 
   @override
   Widget build(BuildContext context) {
@@ -105,6 +126,7 @@ class _ScreensaverRendererState extends State<ScreensaverRenderer> {
           now: _now,
           effectiveColor: effectiveColor,
           isCompact: widget.isCompact,
+          enableAnimation: widget.liveTick,
           interactive: widget.interactive,
         );
         break;
@@ -114,7 +136,7 @@ class _ScreensaverRendererState extends State<ScreensaverRenderer> {
           now: _now,
           forceNightRed: isNightRed,
           isCompact: widget.isCompact,
-          enableAnimation: widget.liveTick && widget.interactive,
+          enableAnimation: widget.liveTick,
           tiltX: widget.tiltX,
           shakeImpulse: widget.shakeImpulse,
         );

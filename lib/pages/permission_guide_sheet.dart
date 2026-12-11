@@ -1,31 +1,46 @@
 import 'package:flutter/material.dart';
-
 import '../services/native_bridge.dart';
 import '../widgets/ios_controls.dart';
 
-/// 自动待机权限与触发条件设置抽屉
+/// 应用设置与权限检查抽屉
 class PermissionGuideSheet extends StatefulWidget {
+  final bool monitorEnabled;
   final bool requireCharging;
+  final bool burnInEnabled;
+  final Future<bool> Function(bool enabled) onMonitorChanged;
   final ValueChanged<bool> onRequireChargingChanged;
+  final ValueChanged<bool> onBurnInChanged;
 
   const PermissionGuideSheet({
     super.key,
+    required this.monitorEnabled,
     required this.requireCharging,
+    required this.burnInEnabled,
+    required this.onMonitorChanged,
     required this.onRequireChargingChanged,
+    required this.onBurnInChanged,
   });
 
   static Future<void> show(
     BuildContext context, {
+    required bool monitorEnabled,
     required bool requireCharging,
+    required bool burnInEnabled,
+    required Future<bool> Function(bool enabled) onMonitorChanged,
     required ValueChanged<bool> onRequireChargingChanged,
+    required ValueChanged<bool> onBurnInChanged,
   }) {
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (_) => PermissionGuideSheet(
+        monitorEnabled: monitorEnabled,
         requireCharging: requireCharging,
+        burnInEnabled: burnInEnabled,
+        onMonitorChanged: onMonitorChanged,
         onRequireChargingChanged: onRequireChargingChanged,
+        onBurnInChanged: onBurnInChanged,
       ),
     );
   }
@@ -41,12 +56,16 @@ class _PermissionGuideSheetState extends State<PermissionGuideSheet>
     batteryOptimizationIgnored: false,
     notificationGranted: true,
   );
+  late bool _monitorEnabled;
   late bool _requireCharging;
+  late bool _burnInEnabled;
 
   @override
   void initState() {
     super.initState();
+    _monitorEnabled = widget.monitorEnabled;
     _requireCharging = widget.requireCharging;
+    _burnInEnabled = widget.burnInEnabled;
     WidgetsBinding.instance.addObserver(this);
     _refreshStatus();
   }
@@ -71,176 +90,240 @@ class _PermissionGuideSheetState extends State<PermissionGuideSheet>
     }
   }
 
+  Future<void> _handleMonitorToggle(bool value) async {
+    final next = await widget.onMonitorChanged(value);
+    if (mounted) {
+      setState(() => _monitorEnabled = next);
+    }
+  }
+
+  Future<void> _handleBurnInToggle(bool value) async {
+    if (value) {
+      setState(() => _burnInEnabled = true);
+      widget.onBurnInChanged(true);
+      return;
+    }
+
+    // 关闭防烧屏时进行二次确认
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AppleStyleDialog(
+        title: '关闭 OLED 防烧屏？',
+        subtitle: '开启防烧屏会每分钟像素级微幅移动画面以保护屏幕。关闭后长时间静止显示可能增加烧屏风险，确定要关闭吗？',
+        cancelText: '保持开启',
+        confirmText: '确认关闭',
+        confirmColor: const Color(0xFFFF453A),
+        onCancel: () => Navigator.of(ctx).pop(false),
+        onConfirm: () => Navigator.of(ctx).pop(true),
+      ),
+    );
+
+    if (confirmed == true && mounted) {
+      setState(() => _burnInEnabled = false);
+      widget.onBurnInChanged(false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.of(context).size.height * 0.88,
+      ),
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
       decoration: const BoxDecoration(
         color: Color(0xFF1C1C1E),
         borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
-        border: Border(top: BorderSide(color: Color(0x26FFFFFF), width: 0.8)),
+        border: Border(
+          top: BorderSide(color: Color(0x26FFFFFF), width: 0.8),
+        ),
       ),
       child: SafeArea(
         top: false,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.25),
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text(
-                  '自动唤醒与权限设置',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.25),
+                    borderRadius: BorderRadius.circular(2),
                   ),
                 ),
-                GestureDetector(
-                  onTap: () => Navigator.of(context).pop(),
-                  child: const Text(
-                    '完成',
+              ),
+              const SizedBox(height: 16),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    '设置',
                     style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      color: Color(0xFF0A84FF),
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
                     ),
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-
-            // 触发条件开关
-            Container(
-              decoration: BoxDecoration(
-                color: const Color(0xFF2C2C2E).withValues(alpha: 0.72),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
-              ),
-              child: IosSwitchRow(
-                title: '仅在充电时触发',
-                subtitle: '关闭后，手机无需充电横置即可显示待机时钟',
-                value: _requireCharging,
-                onChanged: (val) {
-                  setState(() => _requireCharging = val);
-                  widget.onRequireChargingChanged(val);
-                },
-              ),
-            ),
-
-            const SizedBox(height: 20),
-            Text(
-              '普通安卓机自动唤醒所需权限',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
-                color: Colors.white.withValues(alpha: 0.6),
-              ),
-            ),
-            const SizedBox(height: 10),
-
-            Container(
-              decoration: BoxDecoration(
-                color: const Color(0xFF2C2C2E).withValues(alpha: 0.72),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
-              ),
-              child: Column(
-                children: [
-                  _PermissionTile(
-                    title: '悬浮窗 / 上层显示权限',
-                    subtitle: '必须开启，用于在后台及锁屏时拉起横屏界面',
-                    granted: _status.overlayGranted,
-                    onTap: () => NativeBridge.requestOverlayPermission(),
-                  ),
-                  Divider(
-                    height: 1,
-                    color: Colors.white.withValues(alpha: 0.06),
-                  ),
-                  _PermissionTile(
-                    title: '后台通知权限',
-                    subtitle: '前台保活服务需要展示低干扰状态通知',
-                    granted: _status.notificationGranted,
-                    onTap: () => NativeBridge.requestNotificationPermission(),
-                  ),
-                  Divider(
-                    height: 1,
-                    color: Colors.white.withValues(alpha: 0.06),
-                  ),
-                  _PermissionTile(
-                    title: '忽略电池优化',
-                    subtitle: '防止息屏或后台时系统冻结横屏监听服务',
-                    granted: _status.batteryOptimizationIgnored,
-                    onTap: () => NativeBridge.requestBatteryOptimization(),
+                  GestureDetector(
+                    onTap: () => Navigator.of(context).pop(),
+                    child: const Text(
+                      '完成',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF0A84FF),
+                      ),
+                    ),
                   ),
                 ],
               ),
-            ),
+              const SizedBox(height: 18),
 
-            const SizedBox(height: 12),
-            GestureDetector(
-              onTap: () => NativeBridge.openVendorSettings(),
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 13,
+              // 1. 应用设置
+              Text(
+                '应用设置',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                  color: Colors.white.withValues(alpha: 0.6),
                 ),
+              ),
+              const SizedBox(height: 10),
+              Container(
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.06),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.08),
-                  ),
+                  color: const Color(0xFF2C2C2E).withValues(alpha: 0.72),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
                 ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                child: Column(
                   children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            '部分手机需额外设置',
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w500,
-                              color: Colors.white,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            '建议在应用权限中打开“锁屏显示”与“后台弹出界面”',
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              color: Colors.white.withValues(alpha: 0.48),
-                            ),
-                          ),
-                        ],
-                      ),
+                    IosSwitchRow(
+                      title: '自动待机',
+                      subtitle: '横置手机时自动唤醒待机界面',
+                      value: _monitorEnabled,
+                      onChanged: _handleMonitorToggle,
                     ),
-                    Icon(
-                      Icons.chevron_right_rounded,
-                      color: Colors.white.withValues(alpha: 0.45),
+                    Divider(
+                        height: 1, color: Colors.white.withValues(alpha: 0.06)),
+                    IosSwitchRow(
+                      title: '仅在充电时触发',
+                      subtitle: '关闭后，手机无需充电横置即可显示',
+                      value: _requireCharging,
+                      onChanged: (val) {
+                        setState(() => _requireCharging = val);
+                        widget.onRequireChargingChanged(val);
+                      },
+                    ),
+                    Divider(
+                        height: 1, color: Colors.white.withValues(alpha: 0.06)),
+                    IosSwitchRow(
+                      title: 'OLED 防烧屏位移',
+                      subtitle: '每分钟像素级微幅移动保护屏幕',
+                      value: _burnInEnabled,
+                      onChanged: _handleBurnInToggle,
                     ),
                   ],
                 ),
               ),
-            ),
-          ],
+
+              const SizedBox(height: 22),
+
+              // 2. 权限检查
+              Text(
+                '权限检查',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                  color: Colors.white.withValues(alpha: 0.6),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Container(
+                decoration: BoxDecoration(
+                  color: const Color(0xFF2C2C2E).withValues(alpha: 0.72),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+                ),
+                child: Column(
+                  children: [
+                    _PermissionTile(
+                      title: '悬浮窗 / 上层显示权限',
+                      subtitle: '必须开启，用于在后台及锁屏时拉起横屏界面',
+                      granted: _status.overlayGranted,
+                      onTap: () => NativeBridge.requestOverlayPermission(),
+                    ),
+                    Divider(
+                        height: 1, color: Colors.white.withValues(alpha: 0.06)),
+                    _PermissionTile(
+                      title: '后台通知权限',
+                      subtitle: '前台保活服务需要展示低干扰状态通知',
+                      granted: _status.notificationGranted,
+                      onTap: () => NativeBridge.requestNotificationPermission(),
+                    ),
+                    Divider(
+                        height: 1, color: Colors.white.withValues(alpha: 0.06)),
+                    _PermissionTile(
+                      title: '忽略电池优化',
+                      subtitle: '防止息屏或后台时系统冻结横屏监听服务',
+                      granted: _status.batteryOptimizationIgnored,
+                      onTap: () => NativeBridge.requestBatteryOptimization(),
+                    ),
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: 12),
+              GestureDetector(
+                onTap: () => NativeBridge.openVendorSettings(),
+                child: Container(
+                  width: double.infinity,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.06),
+                    borderRadius: BorderRadius.circular(14),
+                    border:
+                        Border.all(color: Colors.white.withValues(alpha: 0.08)),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              '部分手机需额外设置',
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w500,
+                                color: Colors.white,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '建议在应用权限中打开“锁屏显示”与“后台弹出界面”',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: Colors.white.withValues(alpha: 0.48),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        color: Colors.white.withValues(alpha: 0.45),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

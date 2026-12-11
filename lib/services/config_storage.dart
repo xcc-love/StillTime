@@ -9,6 +9,7 @@ class ConfigStorage {
   static const String _keyActiveId = 'stilltime_active_id_v1';
   static const String _keyMonitorEnabled = 'stilltime_monitor_enabled_v1';
   static const String _keyRequireCharging = 'stilltime_require_charging_v1';
+  static const String _keyBurnInEnabled = 'stilltime_burn_in_enabled_v1';
 
   /// 加载所有表盘配置，如无本地记录则使用预设
   static Future<List<ScreensaverConfig>> loadConfigs() async {
@@ -40,11 +41,11 @@ class ConfigStorage {
     await prefs.setString(_keyConfigs, ScreensaverConfig.encodeList(configs));
   }
 
-  /// 读取当前正在使用的表盘 ID
+  /// 读取当前正在使用的卡片 ID（默认流体巨幕文字）
   static Future<String> loadActiveId() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.reload();
-    return prefs.getString(_keyActiveId) ?? 'widgets';
+    return prefs.getString(_keyActiveId) ?? 'float';
   }
 
   /// 保存当前正在使用的表盘 ID
@@ -53,10 +54,10 @@ class ConfigStorage {
     await prefs.setString(_keyActiveId, id);
   }
 
-  /// 读取是否开启后台自动横屏唤醒
+  /// 读取是否开启后台自动横屏唤醒（默认开启）
   static Future<bool> loadMonitorEnabled() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_keyMonitorEnabled) ?? false;
+    return prefs.getBool(_keyMonitorEnabled) ?? true;
   }
 
   /// 保存后台监听开关状态
@@ -75,5 +76,18 @@ class ConfigStorage {
   static Future<void> saveRequireCharging(bool requireCharging) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_keyRequireCharging, requireCharging);
+  }
+
+  /// 读取全局 OLED 防烧屏位移开关（默认开启）
+  static Future<bool> loadBurnInEnabled() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    return prefs.getBool(_keyBurnInEnabled) ?? true;
+  }
+
+  /// 保存全局 OLED 防烧屏位移开关
+  static Future<void> saveBurnInEnabled(bool enabled) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_keyBurnInEnabled, enabled);
   }
 }

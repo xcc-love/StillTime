@@ -21,16 +21,7 @@ class FlipFace extends StatelessWidget {
 
   String _pad2(int v) => v.toString().padLeft(2, '0');
 
-  FontWeight _fontWeight() {
-    switch (config.fontVariant) {
-      case FontStyleVariant.classic:
-        return FontWeight.w400;
-      case FontStyleVariant.heavy:
-        return FontWeight.w900;
-      case FontStyleVariant.rounded:
-        return FontWeight.w700;
-    }
-  }
+  FontWeight _fontWeight() => config.fontVariant.weight;
 
   @override
   Widget build(BuildContext context) {

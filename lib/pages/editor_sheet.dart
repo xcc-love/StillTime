@@ -1,10 +1,11 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../models/screensaver_config.dart';
 import '../models/vocab_word.dart';
 import '../services/vocab_service.dart';
 import '../widgets/ios_controls.dart';
 import '../widgets/screensavers/screensaver_renderer.dart';
+import 'vocab_manager_sheet.dart';
 
 /// 编辑弹窗返回结果
 class EditorSheetResult {
@@ -48,10 +49,11 @@ class EditorSheet extends StatefulWidget {
   State<EditorSheet> createState() => _EditorSheetState();
 }
 
-class _EditorSheetState extends State<EditorSheet> {
+class _EditorSheetState extends State<EditorSheet> with WidgetsBindingObserver {
   late ScreensaverConfig _draft;
   late TextEditingController _textController;
   int _starredCount = 0;
+  bool _isPreviewActive = true;
 
   static const List<String> _presetPhrases = [
     '保持专注',
@@ -63,10 +65,20 @@ class _EditorSheetState extends State<EditorSheet> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _draft = widget.initialConfig;
     _textController = TextEditingController(text: _draft.sanitizedCustomText);
     if (_draft.type == ScreensaverType.vocab) {
       _refreshStarredCount();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // 当待机页覆盖或切后台时，立即暂停编辑页预览动画，杜绝双重动画消耗资源
+    final active = state == AppLifecycleState.resumed;
+    if (mounted && _isPreviewActive != active) {
+      setState(() => _isPreviewActive = active);
     }
   }
 
@@ -77,13 +89,26 @@ class _EditorSheetState extends State<EditorSheet> {
     }
   }
 
-  Future<void> _showCustomCountDialog() async {
+  Future<void> _showCustomNumberDialog({
+    required String title,
+    required String hint,
+    required int min,
+    required int max,
+    required int initialValue,
+    required ValueChanged<int> onConfirm,
+  }) async {
     final res = await showDialog<int>(
       context: context,
-      builder: (_) => _CustomCountDialog(initialCount: _draft.vocabWordCount),
+      builder: (_) => CustomNumberDialog(
+        title: title,
+        hint: hint,
+        min: min,
+        max: max,
+        initialValue: initialValue,
+      ),
     );
     if (res != null && mounted) {
-      setState(() => _draft = _draft.copyWith(vocabWordCount: res));
+      onConfirm(res);
     }
   }
 
@@ -92,13 +117,14 @@ class _EditorSheetState extends State<EditorSheet> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => const _StarredBookManagerSheet(),
+      builder: (_) => const StarredBookManagerSheet(),
     );
     await _refreshStarredCount();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _textController.dispose();
     super.dispose();
   }
@@ -215,11 +241,13 @@ class _EditorSheetState extends State<EditorSheet> {
             ),
             child: TitaniumPreviewFrame(
               outerRadius: 22,
-              child: ScreensaverRenderer(
-                config: _draft,
-                isCompact: false,
-                liveTick: true,
-                interactive: true,
+              child: IgnorePointer(
+                child: ScreensaverRenderer(
+                  config: _draft,
+                  isCompact: false,
+                  liveTick: _isPreviewActive,
+                  interactive: false,
+                ),
               ),
             ),
           ),
@@ -520,97 +548,42 @@ class _EditorSheetState extends State<EditorSheet> {
                     ),
                     child: Column(
                       children: [
-                        Padding(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 16, vertical: 10),
-                          child: Row(
-                            children: [
-                              Text(
-                                '单轮展示数量',
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  color: Colors.white.withValues(alpha: 0.9),
-                                ),
-                              ),
-                              const Spacer(),
-                              Wrap(
-                                spacing: 6,
-                                children: [
-                                  ...[10, 20, 30, 50].map((opt) {
-                                    final selected =
-                                        _draft.vocabWordCount == opt;
-                                    return GestureDetector(
-                                      onTap: () => setState(() => _draft =
-                                          _draft.copyWith(vocabWordCount: opt)),
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 8, vertical: 4),
-                                        decoration: BoxDecoration(
-                                          color: selected
-                                              ? Colors.white
-                                              : Colors.white
-                                                  .withValues(alpha: 0.08),
-                                          borderRadius:
-                                              BorderRadius.circular(8),
-                                        ),
-                                        child: Text(
-                                          '$opt词',
-                                          style: TextStyle(
-                                            fontSize: 11.5,
-                                            fontWeight: FontWeight.w600,
-                                            color: selected
-                                                ? Colors.black
-                                                : Colors.white
-                                                    .withValues(alpha: 0.72),
-                                          ),
-                                        ),
-                                      ),
-                                    );
-                                  }),
-                                  GestureDetector(
-                                    onTap: _showCustomCountDialog,
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 8, vertical: 4),
-                                      decoration: BoxDecoration(
-                                        color: ![10, 20, 30, 50]
-                                                .contains(_draft.vocabWordCount)
-                                            ? Colors.white
-                                            : Colors.white
-                                                .withValues(alpha: 0.08),
-                                        borderRadius: BorderRadius.circular(8),
-                                      ),
-                                      child: Text(
-                                        ![10, 20, 30, 50]
-                                                .contains(_draft.vocabWordCount)
-                                            ? '${_draft.vocabWordCount}词'
-                                            : '自定义',
-                                        style: TextStyle(
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.w600,
-                                          color: ![10, 20, 30, 50].contains(
-                                                  _draft.vocabWordCount)
-                                              ? Colors.black
-                                              : const Color(0xFF0A84FF),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
+                        _ChoiceRow<int>(
+                          title: '展示数量',
+                          options: const [20, 50],
+                          value: _draft.vocabWordCount,
+                          labelBuilder: (v) => '$v词',
+                          onChanged: (v) => setState(() =>
+                              _draft = _draft.copyWith(vocabWordCount: v)),
+                          onCustomTap: () => _showCustomNumberDialog(
+                            title: '自定义展示数量',
+                            hint: '输入 1 ~ 200 之间的数量',
+                            min: 1,
+                            max: 200,
+                            initialValue: _draft.vocabWordCount,
+                            onConfirm: (n) => setState(() =>
+                                _draft = _draft.copyWith(vocabWordCount: n)),
                           ),
                         ),
                         Divider(
                             height: 1,
                             color: Colors.white.withValues(alpha: 0.06)),
                         _ChoiceRow<int>(
-                          title: '自动切换速度',
-                          options: const [5, 10, 15, 30, 60],
+                          title: '切换间隔',
+                          options: const [10, 15],
                           value: _draft.vocabIntervalSec,
                           labelBuilder: (v) => '${v}s',
                           onChanged: (v) => setState(() =>
                               _draft = _draft.copyWith(vocabIntervalSec: v)),
+                          onCustomTap: () => _showCustomNumberDialog(
+                            title: '自定义切换间隔',
+                            hint: '输入 5 ~ 300 之间的秒数',
+                            min: 5,
+                            max: 300,
+                            initialValue: _draft.vocabIntervalSec,
+                            onConfirm: (n) => setState(() =>
+                                _draft = _draft.copyWith(vocabIntervalSec: n)),
+                          ),
                         ),
                         Divider(
                             height: 1,
@@ -741,16 +714,6 @@ class _EditorSheetState extends State<EditorSheet> {
                         onChanged: (v) => setState(
                             () => _draft = _draft.copyWith(nightRedMode: v)),
                       ),
-                      Divider(
-                          height: 1,
-                          color: Colors.white.withValues(alpha: 0.06)),
-                      IosSwitchRow(
-                        title: 'OLED 防烧屏位移',
-                        subtitle: '每分钟像素级微幅移动',
-                        value: _draft.burnInProtection,
-                        onChanged: (v) => setState(() =>
-                            _draft = _draft.copyWith(burnInProtection: v)),
-                      ),
                     ],
                   ),
                 ),
@@ -875,6 +838,7 @@ class _ChoiceRow<T> extends StatelessWidget {
   final T value;
   final String Function(T) labelBuilder;
   final ValueChanged<T> onChanged;
+  final VoidCallback? onCustomTap;
 
   const _ChoiceRow({
     required this.title,
@@ -882,10 +846,12 @@ class _ChoiceRow<T> extends StatelessWidget {
     required this.value,
     required this.labelBuilder,
     required this.onChanged,
+    this.onCustomTap,
   });
 
   @override
   Widget build(BuildContext context) {
+    final isCustomSelected = onCustomTap != null && !options.contains(value);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       child: Row(
@@ -897,35 +863,81 @@ class _ChoiceRow<T> extends StatelessWidget {
               color: Colors.white.withValues(alpha: 0.9),
             ),
           ),
-          const Spacer(),
-          Wrap(
-            spacing: 6,
-            children: options.map((opt) {
-              final selected = opt == value;
-              return GestureDetector(
-                onTap: () => onChanged(opt),
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: selected
-                        ? Colors.white
-                        : Colors.white.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    labelBuilder(opt),
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      color: selected
-                          ? Colors.black
-                          : Colors.white.withValues(alpha: 0.72),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                alignment: WrapAlignment.end,
+                children: [
+                  ...options.map((opt) {
+                    final selected = opt == value;
+                    return GestureDetector(
+                      onTap: () => onChanged(opt),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: selected
+                              ? Colors.white
+                              : Colors.white.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          labelBuilder(opt),
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: selected
+                                ? Colors.black
+                                : Colors.white.withValues(alpha: 0.72),
+                          ),
+                        ),
+                      ),
+                    );
+                  }),
+                  if (onCustomTap != null)
+                    GestureDetector(
+                      onTap: onCustomTap,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: isCustomSelected
+                              ? const Color(0xFF0A84FF)
+                              : Colors.white.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              isCustomSelected ? labelBuilder(value) : '自定义',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: isCustomSelected
+                                    ? Colors.white
+                                    : const Color(0xFF0A84FF),
+                              ),
+                            ),
+                            const SizedBox(width: 3),
+                            Icon(
+                              Icons.edit_rounded,
+                              size: 12,
+                              color: isCustomSelected
+                                  ? Colors.white.withValues(alpha: 0.9)
+                                  : const Color(0xFF0A84FF),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-              );
-            }).toList(),
+                ],
+              ),
+            ),
           ),
         ],
       ),
@@ -977,308 +989,6 @@ class _HourStepper extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-/// 生词本管理与手动添加单词弹窗
-class _StarredBookManagerSheet extends StatefulWidget {
-  const _StarredBookManagerSheet();
-
-  @override
-  State<_StarredBookManagerSheet> createState() =>
-      _StarredBookManagerSheetState();
-}
-
-class _StarredBookManagerSheetState extends State<_StarredBookManagerSheet> {
-  List<VocabWord> _allWords = const [];
-  Set<String> _starred = {};
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    final words = await VocabService.loadAllWords();
-    final starred = await VocabService.loadStarredWords();
-    if (mounted) {
-      setState(() {
-        _allWords = words;
-        _starred = starred;
-      });
-    }
-  }
-
-  Future<void> _showAddCustomWordDialog() async {
-    final added = await showDialog<VocabWord>(
-      context: context,
-      builder: (_) => const _AddCustomWordDialog(),
-    );
-    if (added != null) {
-      await VocabService.addCustomWord(added);
-      await _load();
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: MediaQuery.of(context).size.height * 0.78,
-      decoration: const BoxDecoration(
-        color: Color(0xFF1C1C1E),
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 14, 16, 12),
-            child: Row(
-              children: [
-                Text(
-                  '生词本管理 (${_starred.length})',
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.white,
-                  ),
-                ),
-                const Spacer(),
-                IconButton(
-                  onPressed: _showAddCustomWordDialog,
-                  tooltip: '添加生词',
-                  icon: const Icon(
-                    Icons.add_circle_outline_rounded,
-                    color: Color(0xFF0A84FF),
-                  ),
-                ),
-                TextButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: const Text('完成'),
-                ),
-              ],
-            ),
-          ),
-          Divider(height: 1, color: Colors.white.withValues(alpha: 0.08)),
-          Expanded(
-            child: ListView.separated(
-              itemCount: _allWords.length,
-              separatorBuilder: (_, _) => Divider(
-                height: 1,
-                color: Colors.white.withValues(alpha: 0.05),
-              ),
-              itemBuilder: (_, idx) {
-                final item = _allWords[idx];
-                final isStar = _starred.contains(item.word);
-                return ListTile(
-                  title: Text(
-                    item.word,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  subtitle: Text(
-                    item.meaning,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.55),
-                      fontSize: 12,
-                    ),
-                  ),
-                  trailing: IconButton(
-                    onPressed: () async {
-                      final updated =
-                          await VocabService.toggleStarred(item.word);
-                      if (mounted) setState(() => _starred = updated);
-                    },
-                    icon: Icon(
-                      isStar
-                          ? Icons.star_rounded
-                          : Icons.star_border_rounded,
-                      color: isStar
-                          ? const Color(0xFFFF9F0A)
-                          : Colors.white.withValues(alpha: 0.4),
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// 独立 StatefulWidget 管理自定义数量输入框生命周期，避免弹窗退场动画期间 dispose 触发断言错误
-class _CustomCountDialog extends StatefulWidget {
-  final int initialCount;
-
-  const _CustomCountDialog({required this.initialCount});
-
-  @override
-  State<_CustomCountDialog> createState() => _CustomCountDialogState();
-}
-
-class _CustomCountDialogState extends State<_CustomCountDialog> {
-  late final TextEditingController _ctrl;
-
-  @override
-  void initState() {
-    super.initState();
-    _ctrl = TextEditingController(text: widget.initialCount.toString());
-  }
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      backgroundColor: const Color(0xFF2C2C2E),
-      title: const Text(
-        '自定义展示数量',
-        style: TextStyle(color: Colors.white, fontSize: 16),
-      ),
-      content: TextField(
-        controller: _ctrl,
-        keyboardType: TextInputType.number,
-        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-        autofocus: true,
-        style: const TextStyle(color: Colors.white),
-        decoration: InputDecoration(
-          hintText: '输入 1 ~ 200 之间的数量',
-          hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.4)),
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('取消'),
-        ),
-        TextButton(
-          onPressed: () {
-            final n = int.tryParse(_ctrl.text.trim());
-            if (n != null && n >= 1 && n <= 200) {
-              Navigator.of(context).pop(n);
-            }
-          },
-          child: const Text('确定'),
-        ),
-      ],
-    );
-  }
-}
-
-/// 独立 StatefulWidget 管理自定义生词输入弹窗生命周期
-class _AddCustomWordDialog extends StatefulWidget {
-  const _AddCustomWordDialog();
-
-  @override
-  State<_AddCustomWordDialog> createState() => _AddCustomWordDialogState();
-}
-
-class _AddCustomWordDialogState extends State<_AddCustomWordDialog> {
-  late final TextEditingController _wordCtrl;
-  late final TextEditingController _phoneticCtrl;
-  late final TextEditingController _meaningCtrl;
-  late final TextEditingController _exampleCtrl;
-
-  @override
-  void initState() {
-    super.initState();
-    _wordCtrl = TextEditingController();
-    _phoneticCtrl = TextEditingController();
-    _meaningCtrl = TextEditingController();
-    _exampleCtrl = TextEditingController();
-  }
-
-  @override
-  void dispose() {
-    _wordCtrl.dispose();
-    _phoneticCtrl.dispose();
-    _meaningCtrl.dispose();
-    _exampleCtrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      backgroundColor: const Color(0xFF2C2C2E),
-      title: const Text(
-        '添加自定义生词',
-        style: TextStyle(color: Colors.white, fontSize: 16),
-      ),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: _wordCtrl,
-              style: const TextStyle(color: Colors.white),
-              decoration: const InputDecoration(
-                labelText: '英文单词 *',
-                labelStyle: TextStyle(color: Colors.white70),
-              ),
-            ),
-            TextField(
-              controller: _phoneticCtrl,
-              style: const TextStyle(color: Colors.white),
-              decoration: const InputDecoration(
-                labelText: '音标（选填）',
-                labelStyle: TextStyle(color: Colors.white70),
-              ),
-            ),
-            TextField(
-              controller: _meaningCtrl,
-              style: const TextStyle(color: Colors.white),
-              decoration: const InputDecoration(
-                labelText: '中文释义 *',
-                labelStyle: TextStyle(color: Colors.white70),
-              ),
-            ),
-            TextField(
-              controller: _exampleCtrl,
-              style: const TextStyle(color: Colors.white),
-              decoration: const InputDecoration(
-                labelText: '英文例句（选填）',
-                labelStyle: TextStyle(color: Colors.white70),
-              ),
-            ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('取消'),
-        ),
-        TextButton(
-          onPressed: () {
-            final w = _wordCtrl.text.trim();
-            final m = _meaningCtrl.text.trim();
-            if (w.isEmpty || m.isEmpty) return;
-            Navigator.of(context).pop(
-              VocabWord(
-                word: w,
-                phonetic: _phoneticCtrl.text.trim(),
-                meaning: m,
-                example: _exampleCtrl.text.trim(),
-                exampleZh: '',
-                book: 'starred',
-              ),
-            );
-          },
-          child: const Text('保存并标星'),
-        ),
-      ],
     );
   }
 }

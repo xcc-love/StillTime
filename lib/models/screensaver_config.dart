@@ -37,7 +37,25 @@ enum SailboatAtmosphere {
 enum FontStyleVariant {
   rounded,
   classic,
-  heavy,
+  heavy;
+
+  /// 统一字重映射（消除各卡片重复 switch）
+  FontWeight get weight {
+    switch (this) {
+      case FontStyleVariant.classic:
+        return FontWeight.w300;
+      case FontStyleVariant.heavy:
+        return FontWeight.w900;
+      case FontStyleVariant.rounded:
+        return FontWeight.w700;
+    }
+  }
+
+  /// 统一中文星期格式化
+  static String weekdayZh(int weekday) {
+    const names = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+    return names[(weekday - 1).clamp(0, 6)];
+  }
 }
 
 /// 苹果风色板选项
@@ -119,23 +137,8 @@ class ScreensaverDefaults {
     AppleColorOption(id: 'rose_gold', name: '浅玫瑰金', hex: 0xFFEFA39D),
   ];
 
-  /// 预设核心屏保配置（含 3 款时钟、1 款英语单词屏保与 1 款漂浮帆船）
+  /// 预设核心屏保配置（流体巨幕文字置顶为默认首款）
   static List<ScreensaverConfig> initialConfigs() => const [
-        ScreensaverConfig(
-          id: 'widgets',
-          name: '双列小组件',
-          desc: '经典 StandBy · 指针与信息卡',
-          type: ScreensaverType.widgets,
-          customText: '保持专注',
-          colorHex: 0xFFF5A65B,
-          fontVariant: FontStyleVariant.rounded,
-          showDate: true,
-          showSeconds: true,
-          showBattery: true,
-          nightRedMode: false,
-          burnInProtection: true,
-          scale: 1.0,
-        ),
         ScreensaverConfig(
           id: 'float',
           name: '流体巨幕文字',
@@ -146,6 +149,21 @@ class ScreensaverDefaults {
           fontVariant: FontStyleVariant.rounded,
           showDate: true,
           showSeconds: false,
+          showBattery: true,
+          nightRedMode: false,
+          burnInProtection: true,
+          scale: 1.0,
+        ),
+        ScreensaverConfig(
+          id: 'widgets',
+          name: '双列小组件',
+          desc: '经典 StandBy · 指针与信息卡',
+          type: ScreensaverType.widgets,
+          customText: '保持专注',
+          colorHex: 0xFFF5A65B,
+          fontVariant: FontStyleVariant.rounded,
+          showDate: true,
+          showSeconds: true,
           showBattery: true,
           nightRedMode: false,
           burnInProtection: true,

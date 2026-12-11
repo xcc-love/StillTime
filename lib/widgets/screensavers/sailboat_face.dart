@@ -45,7 +45,7 @@ class _SailboatFaceState extends State<SailboatFace>
     _controller = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 60),
-    )..addListener(_stepPhysics);
+    );
 
     if (widget.enableAnimation && !widget.isCompact) {
       _controller.repeat();
@@ -96,10 +96,6 @@ class _SailboatFaceState extends State<SailboatFace>
     // 小船随液面倾斜轻微滑动，但始终保持在视野安全区域内
     final targetBoatX = (0.5 + _smoothedTilt * 0.22).clamp(0.28, 0.72);
     _boatXRatio += (targetBoatX - _boatXRatio) * (dt * 1.6).clamp(0.0, 1.0);
-
-    if (mounted) {
-      setState(() {});
-    }
   }
 
   /// 点击水面激起波浪（仅开启动画时响应）
@@ -218,17 +214,25 @@ class _SailboatFaceState extends State<SailboatFace>
             child: Stack(
               fit: StackFit.expand,
               children: [
-                // 氛围光晕 + 液体海洋 + 白色小帆船
-                CustomPaint(
-                  painter: _SailboatOceanPainter(
-                    palette: pal,
-                    phase: widget.isCompact ? 0.6 : _phase,
-                    tiltAngle: (_smoothedTilt * 0.28) + _sloshAngle,
-                    waveBoost: _waveBoost,
-                    boatXRatio: widget.isCompact ? 0.5 : _boatXRatio,
-                    scale: widget.config.scale,
-                    isCompact: widget.isCompact,
-                  ),
+                // 氛围光晕 + 液体海洋 + 白色小帆船（仅重绘 CustomPaint，不重建外层 Widget 树）
+                AnimatedBuilder(
+                  animation: _controller,
+                  builder: (context, _) {
+                    if (widget.enableAnimation && !widget.isCompact) {
+                      _stepPhysics();
+                    }
+                    return CustomPaint(
+                      painter: _SailboatOceanPainter(
+                        palette: pal,
+                        phase: widget.isCompact ? 0.6 : _phase,
+                        tiltAngle: (_smoothedTilt * 0.28) + _sloshAngle,
+                        waveBoost: _waveBoost,
+                        boatXRatio: widget.isCompact ? 0.5 : _boatXRatio,
+                        scale: widget.config.scale,
+                        isCompact: widget.isCompact,
+                      ),
+                    );
+                  },
                 ),
 
                 // 上半部悬浮极简时钟与短句（避开顶部日期与电量状态栏区域）

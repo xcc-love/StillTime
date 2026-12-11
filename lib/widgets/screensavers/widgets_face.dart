@@ -17,21 +17,9 @@ class WidgetsFace extends StatelessWidget {
     this.isCompact = false,
   });
 
-  String _weekdayZh(int weekday) {
-    const names = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
-    return names[(weekday - 1).clamp(0, 6)];
-  }
+  String _weekdayZh(int weekday) => FontStyleVariant.weekdayZh(weekday);
 
-  FontWeight _dateFontWeight() {
-    switch (config.fontVariant) {
-      case FontStyleVariant.classic:
-        return FontWeight.w300;
-      case FontStyleVariant.heavy:
-        return FontWeight.w900;
-      case FontStyleVariant.rounded:
-        return FontWeight.w700;
-    }
-  }
+  FontWeight _dateFontWeight() => config.fontVariant.weight;
 
   @override
   Widget build(BuildContext context) {

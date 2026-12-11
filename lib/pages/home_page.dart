@@ -17,9 +17,10 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   List<ScreensaverConfig> _configs = ScreensaverDefaults.initialConfigs();
-  String _activeId = 'widgets';
-  bool _monitorEnabled = false;
+  String _activeId = 'float';
+  bool _monitorEnabled = true;
   bool _requireCharging = false;
+  bool _burnInEnabled = true;
   bool _loaded = false;
   bool _appeared = false;
 
@@ -34,6 +35,7 @@ class _HomePageState extends State<HomePage> {
     final activeId = await ConfigStorage.loadActiveId();
     final monitor = await ConfigStorage.loadMonitorEnabled();
     final reqCharge = await ConfigStorage.loadRequireCharging();
+    final burnIn = await ConfigStorage.loadBurnInEnabled();
 
     if (!mounted) return;
     setState(() {
@@ -41,6 +43,7 @@ class _HomePageState extends State<HomePage> {
       _activeId = activeId;
       _monitorEnabled = monitor;
       _requireCharging = reqCharge;
+      _burnInEnabled = burnIn;
       _loaded = true;
     });
 
@@ -83,24 +86,12 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  Future<void> _toggleMonitor() async {
-    if (_monitorEnabled) {
+  Future<bool> _onMonitorChanged(bool enabled) async {
+    if (!enabled) {
       await NativeBridge.stopMonitorService();
       await ConfigStorage.saveMonitorEnabled(false);
       if (mounted) setState(() => _monitorEnabled = false);
-      return;
-    }
-
-    // 开启前先检查权限
-    final perm = await NativeBridge.getPermissionStatus();
-    if (!perm.isReadyForAutoTrigger && mounted) {
-      await PermissionGuideSheet.show(
-        context,
-        requireCharging: _requireCharging,
-        onRequireChargingChanged: _onRequireChargingChanged,
-      );
-      final afterPerm = await NativeBridge.getPermissionStatus();
-      if (!afterPerm.overlayGranted) return;
+      return false;
     }
 
     final ok = await NativeBridge.startMonitorService(
@@ -108,12 +99,18 @@ class _HomePageState extends State<HomePage> {
     );
     await ConfigStorage.saveMonitorEnabled(ok);
     if (mounted) setState(() => _monitorEnabled = ok);
+    return ok;
   }
 
   Future<void> _onRequireChargingChanged(bool value) async {
     setState(() => _requireCharging = value);
     await ConfigStorage.saveRequireCharging(value);
     await NativeBridge.updateTriggerConfig(requireCharging: value);
+  }
+
+  Future<void> _onBurnInChanged(bool value) async {
+    setState(() => _burnInEnabled = value);
+    await ConfigStorage.saveBurnInEnabled(value);
   }
 
   @override
@@ -203,57 +200,6 @@ class _HomePageState extends State<HomePage> {
                                       ),
                                     ),
                                   ],
-                                ),
-                              ),
-                              // 自动待机监听开关胶囊
-                              GestureDetector(
-                                onTap: _toggleMonitor,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 8,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: Colors.white.withValues(alpha: 0.08),
-                                    borderRadius: BorderRadius.circular(999),
-                                    border: Border.all(
-                                      color:
-                                          Colors.white.withValues(alpha: 0.09),
-                                    ),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Container(
-                                        width: 7,
-                                        height: 7,
-                                        decoration: BoxDecoration(
-                                          shape: BoxShape.circle,
-                                          color: _monitorEnabled
-                                              ? const Color(0xFF30D158)
-                                              : const Color(0xFFFF9F0A),
-                                          boxShadow: _monitorEnabled
-                                              ? const [
-                                                  BoxShadow(
-                                                    color: Color(0xFF30D158),
-                                                    blurRadius: 6,
-                                                  )
-                                                ]
-                                              : null,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 7),
-                                      Text(
-                                        _monitorEnabled ? '自动待机已开启' : '开启自动待机',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w500,
-                                          color: Colors.white
-                                              .withValues(alpha: 0.9),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
                                 ),
                               ),
                             ],
@@ -434,16 +380,20 @@ class _HomePageState extends State<HomePage> {
                         ),
                       ),
 
-                      // 5. 底部触发条件与权限入口
+                      // 5. 底部设置入口
                       SliverToBoxAdapter(
                         child: Padding(
                           padding: const EdgeInsets.fromLTRB(16, 20, 16, 36),
                           child: GestureDetector(
                             onTap: () => PermissionGuideSheet.show(
                               context,
+                              monitorEnabled: _monitorEnabled,
                               requireCharging: _requireCharging,
+                              burnInEnabled: _burnInEnabled,
+                              onMonitorChanged: _onMonitorChanged,
                               onRequireChargingChanged:
                                   _onRequireChargingChanged,
+                              onBurnInChanged: _onBurnInChanged,
                             ),
                             child: Container(
                               padding: const EdgeInsets.symmetric(
@@ -468,7 +418,7 @@ class _HomePageState extends State<HomePage> {
                                       borderRadius: BorderRadius.circular(10),
                                     ),
                                     child: const Icon(
-                                      Icons.tune_rounded,
+                                      Icons.settings_rounded,
                                       size: 18,
                                       color: Color(0xFF0A84FF),
                                     ),
@@ -480,7 +430,7 @@ class _HomePageState extends State<HomePage> {
                                           CrossAxisAlignment.start,
                                       children: [
                                         const Text(
-                                          '自动唤醒条件与权限引导',
+                                          '设置',
                                           style: TextStyle(
                                             fontSize: 14,
                                             fontWeight: FontWeight.w500,
@@ -489,7 +439,7 @@ class _HomePageState extends State<HomePage> {
                                         ),
                                         const SizedBox(height: 2),
                                         Text(
-                                          '配置悬浮窗、后台保活与是否需要充电触发',
+                                          '自动待机、防烧屏与权限检查',
                                           style: TextStyle(
                                             fontSize: 11.5,
                                             color: Colors.white

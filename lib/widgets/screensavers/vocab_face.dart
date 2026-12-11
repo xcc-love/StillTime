@@ -12,6 +12,7 @@ class VocabFace extends StatefulWidget {
   final DateTime now;
   final Color effectiveColor;
   final bool isCompact;
+  final bool enableAnimation;
   final bool interactive;
 
   const VocabFace({
@@ -20,6 +21,7 @@ class VocabFace extends StatefulWidget {
     required this.now,
     required this.effectiveColor,
     this.isCompact = false,
+    this.enableAnimation = false,
     this.interactive = false,
   });
 
@@ -65,6 +67,8 @@ class _VocabFaceState extends State<VocabFace> {
             oldWidget.config.vocabIntervalSec !=
                 widget.config.vocabIntervalSec)) {
       _loadDeck();
+    } else if (oldWidget.enableAnimation != widget.enableAnimation) {
+      _restartAutoTimer();
     }
   }
 
@@ -92,10 +96,10 @@ class _VocabFaceState extends State<VocabFace> {
     _restartAutoTimer();
   }
 
-  /// 重新开启自动切换倒计时（仅在全屏待机/预览交互模式开启，主页与编辑预览不自动切换）
+  /// 重新开启自动切换倒计时（仅在开启动画预览或全屏待机时启用）
   void _restartAutoTimer() {
     _autoNextTimer?.cancel();
-    if (!widget.interactive || widget.isCompact || _deck.length <= 1) return;
+    if (!widget.enableAnimation || widget.isCompact || _deck.length <= 1) return;
     if (_isSpeakingWord || _isSpeakingExample) return;
 
     final sec = widget.config.vocabIntervalSec.clamp(5, 120);
@@ -251,7 +255,7 @@ class _VocabFaceState extends State<VocabFace> {
     }
 
     // 非学习时间段回退为极简休息时钟
-    if (widget.interactive &&
+    if (widget.enableAnimation &&
         !widget.config.isWithinVocabSchedule(widget.now)) {
       return Column(
         mainAxisSize: MainAxisSize.min,
@@ -325,9 +329,9 @@ class _VocabFaceState extends State<VocabFace> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final isSmallPreview = constraints.maxHeight < 250;
-        final wordSize = isSmallPreview ? 26.0 : 48.0;
-        final meaningSize = isSmallPreview ? 12.0 : 17.0;
-        final exampleSize = isSmallPreview ? 11.0 : 14.0;
+        final wordSize = isSmallPreview ? 22.0 : 48.0;
+        final meaningSize = isSmallPreview ? 10.5 : 17.0;
+        final exampleSize = isSmallPreview ? 10.0 : 14.0;
 
         return GestureDetector(
           behavior: HitTestBehavior.translucent,
@@ -344,12 +348,22 @@ class _VocabFaceState extends State<VocabFace> {
           child: Transform.scale(
             scale: widget.config.scale,
             child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: isSmallPreview ? 18 : 44,
+              padding: EdgeInsets.fromLTRB(
+                isSmallPreview ? 18 : 44,
+                isSmallPreview ? 2 : 0,
+                isSmallPreview ? 18 : 44,
+                isSmallPreview ? 8 : 0,
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: (constraints.maxWidth - (isSmallPreview ? 36 : 88))
+                        .clamp(120.0, 900.0),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
                   AnimatedSwitcher(
                     duration: const Duration(milliseconds: 280),
                     switchInCurve: Curves.easeOutCubic,
@@ -358,9 +372,11 @@ class _VocabFaceState extends State<VocabFace> {
                       key: ValueKey(currentWord.word),
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        // 单词主体（仅单词受颜色与排版风格控制，点击即可朗读）
+                        // 单词主体（全屏交互模式下点击可朗读）
                         GestureDetector(
-                          onTap: () => _speakWord(currentWord.word),
+                          onTap: widget.interactive
+                              ? () => _speakWord(currentWord.word)
+                              : null,
                           child: AnimatedScale(
                             scale: _isSpeakingWord ? 1.03 : 1.0,
                             duration: const Duration(milliseconds: 180),
@@ -382,10 +398,10 @@ class _VocabFaceState extends State<VocabFace> {
                                     ),
                                   ),
                                 ),
-                                const SizedBox(width: 8),
+                                SizedBox(width: isSmallPreview ? 5 : 8),
                                 Icon(
                                   Icons.volume_up_rounded,
-                                  size: isSmallPreview ? 17 : 22,
+                                  size: isSmallPreview ? 14 : 21,
                                   color: _isSpeakingWord
                                       ? wordColor
                                       : Colors.white.withValues(alpha: 0.4),
@@ -397,7 +413,7 @@ class _VocabFaceState extends State<VocabFace> {
 
                         // 音标 + 词书标签（保持中性白灰）
                         if (widget.config.vocabShowPhonetic) ...[
-                          SizedBox(height: isSmallPreview ? 3 : 6),
+                          SizedBox(height: isSmallPreview ? 2 : 6),
                           Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
@@ -405,15 +421,15 @@ class _VocabFaceState extends State<VocabFace> {
                                 currentWord.phonetic,
                                 style: TextStyle(
                                   color: Colors.white.withValues(alpha: 0.72),
-                                  fontSize: isSmallPreview ? 12 : 15,
+                                  fontSize: isSmallPreview ? 10.5 : 15,
                                   fontWeight: FontWeight.w500,
                                 ),
                               ),
-                              const SizedBox(width: 8),
+                              const SizedBox(width: 6),
                               Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 7,
-                                  vertical: 2,
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: isSmallPreview ? 5 : 7,
+                                  vertical: isSmallPreview ? 1 : 2,
                                 ),
                                 decoration: BoxDecoration(
                                   color: Colors.white.withValues(alpha: 0.08),
@@ -423,7 +439,7 @@ class _VocabFaceState extends State<VocabFace> {
                                   currentWord.book.toUpperCase(),
                                   style: TextStyle(
                                     color: Colors.white.withValues(alpha: 0.62),
-                                    fontSize: 10,
+                                    fontSize: isSmallPreview ? 8.5 : 10,
                                     fontWeight: FontWeight.w600,
                                     letterSpacing: 0.6,
                                   ),
@@ -434,7 +450,7 @@ class _VocabFaceState extends State<VocabFace> {
                         ],
 
                         // 中文翻译
-                        SizedBox(height: isSmallPreview ? 6 : 12),
+                        SizedBox(height: isSmallPreview ? 4 : 12),
                         Text(
                           currentWord.meaning,
                           maxLines: isSmallPreview ? 1 : 2,
@@ -447,18 +463,20 @@ class _VocabFaceState extends State<VocabFace> {
                           ),
                         ),
 
-                        // 双语例句（点击直接朗读例句）
+                        // 双语例句（全屏交互模式下点击可直接朗读例句）
                         if (widget.config.vocabShowExample) ...[
-                          SizedBox(height: isSmallPreview ? 6 : 14),
+                          SizedBox(height: isSmallPreview ? 4 : 14),
                           GestureDetector(
-                            onTap: () => _speakExample(currentWord.example),
+                            onTap: widget.interactive
+                                ? () => _speakExample(currentWord.example)
+                                : null,
                             child: Container(
                               constraints: BoxConstraints(
                                 maxWidth: isSmallPreview ? 280 : 540,
                               ),
                               padding: EdgeInsets.symmetric(
                                 horizontal: isSmallPreview ? 10 : 16,
-                                vertical: isSmallPreview ? 6 : 10,
+                                vertical: isSmallPreview ? 4 : 10,
                               ),
                               decoration: BoxDecoration(
                                 color: Colors.white.withValues(alpha: 0.05),
@@ -507,13 +525,14 @@ class _VocabFaceState extends State<VocabFace> {
                     ),
                   ),
 
-                  // 极简纯图标交互控制栏（全屏待机模式显示）
-                  if (widget.interactive) ...[
-                    const SizedBox(height: 18),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
+                  // 极简纯图标控制栏（主页与编辑页仅作按比例缩小的纯 UI 展示，全屏待机支持点击）
+                  SizedBox(height: isSmallPreview ? 6 : 16),
+                  IgnorePointer(
+                    ignoring: !widget.interactive,
+                    child: Container(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: isSmallPreview ? 6 : 10,
+                        vertical: isSmallPreview ? 3 : 6,
                       ),
                       decoration: BoxDecoration(
                         color: Colors.white.withValues(alpha: 0.06),
@@ -527,55 +546,64 @@ class _VocabFaceState extends State<VocabFace> {
                         children: [
                           _IconAction(
                             icon: Icons.chevron_left_rounded,
-                            tooltip: '上一个',
+                            size: isSmallPreview ? 13 : 19,
+                            compact: isSmallPreview,
                             onTap: _prevWord,
                           ),
                           _IconAction(
                             icon: isStarred
                                 ? Icons.star_rounded
                                 : Icons.star_border_rounded,
+                            size: isSmallPreview ? 13 : 19,
+                            compact: isSmallPreview,
                             color: isStarred
                                 ? const Color(0xFFFF9F0A)
                                 : Colors.white.withValues(alpha: 0.72),
-                            tooltip: isStarred ? '移出生词本' : '加入生词本',
                             onTap: () => _toggleStar(currentWord.word),
                           ),
                           _IconAction(
                             icon: Icons.volume_up_rounded,
+                            size: isSmallPreview ? 13 : 19,
+                            compact: isSmallPreview,
                             color: _isSpeakingWord
                                 ? wordColor
                                 : Colors.white.withValues(alpha: 0.72),
-                            tooltip: '朗读单词',
                             onTap: () => _speakWord(currentWord.word),
                           ),
                           _IconAction(
                             icon: isKnown
                                 ? Icons.check_circle_rounded
                                 : Icons.check_circle_outline_rounded,
+                            size: isSmallPreview ? 13 : 19,
+                            compact: isSmallPreview,
                             color: isKnown
                                 ? const Color(0xFF30D158)
                                 : Colors.white.withValues(alpha: 0.72),
-                            tooltip: '已认识',
                             onTap: () => _toggleKnown(currentWord.word),
                           ),
                           _IconAction(
                             icon: Icons.chevron_right_rounded,
-                            tooltip: '下一个',
+                            size: isSmallPreview ? 13 : 19,
+                            compact: isSmallPreview,
                             onTap: _nextWord,
                           ),
                           if (_deck.isNotEmpty) ...[
                             Container(
                               width: 1,
-                              height: 14,
-                              margin: const EdgeInsets.symmetric(horizontal: 6),
+                              height: isSmallPreview ? 9 : 13,
+                              margin: EdgeInsets.symmetric(
+                                horizontal: isSmallPreview ? 4 : 6,
+                              ),
                               color: Colors.white.withValues(alpha: 0.14),
                             ),
                             Padding(
-                              padding: const EdgeInsets.only(right: 8),
+                              padding: EdgeInsets.only(
+                                right: isSmallPreview ? 4 : 6,
+                              ),
                               child: Text(
                                 '${(_index % _deck.length) + 1}/${_deck.length}',
                                 style: TextStyle(
-                                  fontSize: 11.5,
+                                  fontSize: isSmallPreview ? 9.5 : 11.5,
                                   color: Colors.white.withValues(alpha: 0.5),
                                   fontFeatures: const [
                                     FontFeature.tabularFigures()
@@ -587,11 +615,13 @@ class _VocabFaceState extends State<VocabFace> {
                         ],
                       ),
                     ),
-                  ],
+                  ),
                 ],
               ),
             ),
           ),
+        ),
+        ),
         );
       },
     );
@@ -600,28 +630,34 @@ class _VocabFaceState extends State<VocabFace> {
 
 class _IconAction extends StatelessWidget {
   final IconData icon;
+  final double size;
+  final bool compact;
   final Color? color;
-  final String tooltip;
   final VoidCallback onTap;
 
   const _IconAction({
     required this.icon,
+    required this.size,
+    required this.compact,
     this.color,
-    required this.tooltip,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return IconButton(
-      onPressed: onTap,
-      tooltip: tooltip,
-      visualDensity: VisualDensity.compact,
-      splashRadius: 20,
-      icon: Icon(
-        icon,
-        size: 21,
-        color: color ?? Colors.white.withValues(alpha: 0.75),
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? 5 : 8,
+          vertical: compact ? 2 : 5,
+        ),
+        child: Icon(
+          icon,
+          size: size,
+          color: color ?? Colors.white.withValues(alpha: 0.75),
+        ),
       ),
     );
   }
