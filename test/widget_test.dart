@@ -108,4 +108,18 @@ void main() {
     expect(PetVoiceParser.parse('困倦').type, PetVoiceModeType.moodSleepy);
     expect(PetVoiceParser.parse('恢复待机').type, PetVoiceModeType.moodIdle);
   });
+
+  test('赛博电子鱼缸配置支持序列化与默认值', () {
+    final configs = ScreensaverDefaults.initialConfigs();
+    final aquarium = configs.firstWhere((c) => c.id == 'aquarium');
+    expect(aquarium.type, ScreensaverType.aquarium);
+    expect(aquarium.aquariumFishCount, 6);
+    expect(aquarium.aquariumShowClock, isTrue);
+
+    final restored = ScreensaverConfig.fromJson(
+      aquarium.copyWith(aquariumFishCount: 8, aquariumShowClock: false).toJson(),
+    );
+    expect(restored.aquariumFishCount, 8);
+    expect(restored.aquariumShowClock, isFalse);
+  });
 }

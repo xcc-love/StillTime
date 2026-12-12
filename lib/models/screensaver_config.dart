@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../utils/wake_word_tokenizer.dart';
 import 'vocab_word.dart';
 
-/// 卡片与屏保类型枚举：流体巨幕文字、双列小组件、精密机械翻页、英语单词卡、漂浮帆船、AI助手
+/// 卡片与屏保类型枚举：流体巨幕文字、双列小组件、精密机械翻页、英语单词卡、漂浮帆船、AI助手、赛博电子鱼缸
 enum ScreensaverType {
   widgets,
   float,
@@ -11,6 +11,7 @@ enum ScreensaverType {
   vocab,
   sailboat,
   aiPet,
+  aquarium,
 }
 
 /// 漂浮帆船氛围状态：自动、白天、黄昏、夜晚
@@ -135,6 +136,15 @@ class ScreensaverDefaults {
           AppleColorOption(id: 'amber_pet', name: '暖阳琥珀', hex: 0xFFFFB74D),
           AppleColorOption(id: 'nebula', name: '星云淡紫', hex: 0xFFC4B5FD),
         ];
+      case ScreensaverType.aquarium:
+        return const [
+          AppleColorOption(id: 'cyber_blue', name: '冰川青蓝', hex: 0xFF64D2FF),
+          AppleColorOption(id: 'neon_mint', name: '霓虹薄荷', hex: 0xFF30D158),
+          AppleColorOption(id: 'titanium', name: '原色钛白', hex: 0xFFF5F5F7),
+          AppleColorOption(id: 'amber', name: '落日琥珀', hex: 0xFFFF9F0A),
+          AppleColorOption(id: 'violet', name: '幻彩紫', hex: 0xFFBF5AF2),
+          AppleColorOption(id: 'sakura', name: '珊瑚樱粉', hex: 0xFFFF6482),
+        ];
     }
   }
 
@@ -253,6 +263,23 @@ class ScreensaverDefaults {
           aiWakeEnabled: true,
           aiWakeWord: WakeWordTokenizer.defaultWakeWord,
         ),
+        ScreensaverConfig(
+          id: 'aquarium',
+          name: '字符小鱼缸',
+          desc: '霓虹字符鱼 · 点击喂鱼膨胀重生',
+          type: ScreensaverType.aquarium,
+          customText: '字符小鱼缸',
+          colorHex: 0xFF64D2FF,
+          fontVariant: FontStyleVariant.rounded,
+          showDate: true,
+          showSeconds: false,
+          showBattery: true,
+          nightRedMode: false,
+          burnInProtection: true,
+          scale: 1.0,
+          aquariumFishCount: 6,
+          aquariumShowClock: true,
+        ),
       ];
 }
 
@@ -291,6 +318,10 @@ class ScreensaverConfig {
   final bool aiWakeEnabled;
   final String aiWakeWord;
 
+  // 赛博电子鱼缸专属设置
+  final int aquariumFishCount;
+  final bool aquariumShowClock;
+
   const ScreensaverConfig({
     required this.id,
     required this.name,
@@ -318,6 +349,8 @@ class ScreensaverConfig {
     this.aiPetSleepSchedule = true,
     this.aiWakeEnabled = true,
     this.aiWakeWord = WakeWordTokenizer.defaultWakeWord,
+    this.aquariumFishCount = 6,
+    this.aquariumShowClock = true,
   });
 
   Color get accentColor => Color(colorHex);
@@ -377,6 +410,8 @@ class ScreensaverConfig {
     bool? aiPetSleepSchedule,
     bool? aiWakeEnabled,
     String? aiWakeWord,
+    int? aquariumFishCount,
+    bool? aquariumShowClock,
   }) {
     return ScreensaverConfig(
       id: id,
@@ -406,6 +441,8 @@ class ScreensaverConfig {
       aiPetSleepSchedule: aiPetSleepSchedule ?? this.aiPetSleepSchedule,
       aiWakeEnabled: aiWakeEnabled ?? this.aiWakeEnabled,
       aiWakeWord: aiWakeWord ?? this.aiWakeWord,
+      aquariumFishCount: aquariumFishCount ?? this.aquariumFishCount,
+      aquariumShowClock: aquariumShowClock ?? this.aquariumShowClock,
     );
   }
 
@@ -436,6 +473,8 @@ class ScreensaverConfig {
         'aiPetSleepSchedule': aiPetSleepSchedule,
         'aiWakeEnabled': aiWakeEnabled,
         'aiWakeWord': sanitizedWakeWord,
+        'aquariumFishCount': aquariumFishCount,
+        'aquariumShowClock': aquariumShowClock,
       };
 
   factory ScreensaverConfig.fromJson(Map<String, dynamic> json) {
@@ -482,6 +521,8 @@ class ScreensaverConfig {
       aiPetSleepSchedule: json['aiPetSleepSchedule'] as bool? ?? true,
       aiWakeEnabled: json['aiWakeEnabled'] as bool? ?? true,
       aiWakeWord: json['aiWakeWord'] as String? ?? WakeWordTokenizer.defaultWakeWord,
+      aquariumFishCount: (json['aquariumFishCount'] as num?)?.toInt() ?? 6,
+      aquariumShowClock: json['aquariumShowClock'] as bool? ?? true,
     );
   }
 

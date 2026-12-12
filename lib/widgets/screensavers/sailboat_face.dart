@@ -193,6 +193,9 @@ class _SailboatFaceState extends State<SailboatFace>
   Widget build(BuildContext context) {
     final pal = _palette();
     final hhmm = '${_pad2(widget.now.hour)}:${_pad2(widget.now.minute)}';
+    final timeText = (!widget.isCompact && widget.config.showSeconds)
+        ? '$hhmm:${_pad2(widget.now.second)}'
+        : hhmm;
     final customText = widget.config.sanitizedCustomText;
 
     return LayoutBuilder(
@@ -244,7 +247,7 @@ class _SailboatFaceState extends State<SailboatFace>
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        hhmm,
+                        timeText,
                         style: TextStyle(
                           color: pal.textColor,
                           fontSize: widget.isCompact ? 22 : (isSmall ? 30 : 52),

@@ -919,6 +919,79 @@ class _EditorSheetState extends State<EditorSheet> with WidgetsBindingObserver {
                   ),
                 ],
 
+                // 2.7 赛博电子鱼缸专属设置
+                if (_draft.type == ScreensaverType.aquarium) ...[
+                  Text(
+                    '鱼缸设置',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                      color: Colors.white.withValues(alpha: 0.6),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF2C2C2E).withValues(alpha: 0.72),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.06),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '鱼群数量',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: Colors.white.withValues(alpha: 0.8),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        IosSegmentedControl<int>(
+                          value: _draft.aquariumFishCount,
+                          items: const [
+                            (4, '4 条'),
+                            (6, '6 条'),
+                            (8, '8 条'),
+                          ],
+                          onChanged: (n) => setState(() =>
+                              _draft = _draft.copyWith(aquariumFishCount: n)),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Container(
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF2C2C2E).withValues(alpha: 0.72),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.06),
+                      ),
+                    ),
+                    child: IosSwitchRow(
+                      title: '显示顶部时钟',
+                      subtitle: '关闭后可呈现纯净沉浸式电子鱼缸',
+                      value: _draft.aquariumShowClock,
+                      onChanged: (v) => setState(
+                          () => _draft = _draft.copyWith(aquariumShowClock: v)),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    '互动玩法：全屏待机时点击任意位置可洒下鱼食，鱼儿追食后会逐渐变大，吃撑爆炸后将重新游入一条同色小鱼。',
+                    style: TextStyle(
+                      fontSize: 12,
+                      height: 1.45,
+                      color: Colors.white.withValues(alpha: 0.45),
+                    ),
+                  ),
+                  const SizedBox(height: 22),
+                ],
+
                 // 3. 小组件与护眼开关组
                 Text(
                   '小组件与护眼',
@@ -969,7 +1042,6 @@ class _EditorSheetState extends State<EditorSheet> with WidgetsBindingObserver {
                         ),
                       ],
                       if (_draft.type != ScreensaverType.vocab &&
-                          _draft.type != ScreensaverType.sailboat &&
                           _draft.type != ScreensaverType.aiPet) ...[
                         Divider(
                             height: 1,

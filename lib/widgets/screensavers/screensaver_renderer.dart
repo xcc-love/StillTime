@@ -7,6 +7,7 @@ import 'flip_face.dart';
 import 'vocab_face.dart';
 import 'sailboat_face.dart';
 import 'ai_pet_face.dart';
+import 'aquarium_face.dart';
 
 /// 统一表盘渲染分发器（主卡片、两列缩略图、编辑预览、全屏待机共用）
 class ScreensaverRenderer extends StatefulWidget {
@@ -153,10 +154,39 @@ class _ScreensaverRendererState extends State<ScreensaverRenderer> {
           shakeImpulse: widget.shakeImpulse,
         );
         break;
+      case ScreensaverType.aquarium:
+        face = AquariumFace(
+          config: widget.config,
+          now: _now,
+          effectiveColor: effectiveColor,
+          isCompact: widget.isCompact,
+          enableAnimation: widget.liveTick,
+          forceNightRed: isNightRed,
+        );
+        break;
     }
 
-    final hasTopStatus =
-        !widget.isCompact && (widget.config.showDate || widget.config.showBattery);
+    final isAquariumInlineTime =
+        widget.config.type == ScreensaverType.aquarium &&
+            !widget.config.aquariumShowClock;
+    final showInlineTimeInStatus = isAquariumInlineTime ||
+        widget.config.type == ScreensaverType.aiPet ||
+        widget.config.type == ScreensaverType.vocab;
+    final hhmm =
+        '${_now.hour.toString().padLeft(2, '0')}:${_now.minute.toString().padLeft(2, '0')}';
+    final ss = _now.second.toString().padLeft(2, '0');
+    final inlineTimeText =
+        (isAquariumInlineTime && widget.config.showSeconds) ? '$hhmm:$ss' : hhmm;
+    final leftStatusText = [
+      if (widget.config.showDate)
+        '${_now.month}月${_now.day}日 ${_weekdayZh(_now.weekday)}',
+      if (showInlineTimeInStatus) inlineTimeText,
+    ].join('  ');
+
+    final hasTopStatus = !widget.isCompact &&
+        (widget.config.showDate ||
+            widget.config.showBattery ||
+            showInlineTimeInStatus);
 
     final topStatusWidget = hasTopStatus
         ? Padding(
@@ -165,13 +195,12 @@ class _ScreensaverRendererState extends State<ScreensaverRenderer> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  widget.config.showDate
-                      ? '${_now.month}月${_now.day}日 ${_weekdayZh(_now.weekday)}'
-                      : '',
+                  leftStatusText,
                   style: TextStyle(
                     color: effectiveColor.withValues(alpha: 0.72),
                     fontSize: 12,
                     fontWeight: FontWeight.w500,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
                 if (widget.config.showBattery)

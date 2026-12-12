@@ -26,9 +26,19 @@ class ConfigStorage {
       final defaults = ScreensaverDefaults.initialConfigs();
       final existingIds = parsed.map((e) => e.id).toSet();
       final merged = [
-        ...parsed.map((c) => c.id == 'ai_pet' && c.name != 'AI助手'
-            ? c.copyWith(name: 'AI助手', desc: '免提语音唤醒 · 极简表情与指令陪伴')
-            : c),
+        ...parsed.map((c) {
+          if (c.id == 'ai_pet' && c.name != 'AI助手') {
+            return c.copyWith(name: 'AI助手', desc: '免提语音唤醒 · 极简表情与指令陪伴');
+          }
+          if (c.id == 'aquarium' && c.name != '字符小鱼缸') {
+            return c.copyWith(
+              name: '字符小鱼缸',
+              customText:
+                  c.customText == '赛博小鱼缸' ? '字符小鱼缸' : c.customText,
+            );
+          }
+          return c;
+        }),
         ...defaults.where((d) => !existingIds.contains(d.id)),
       ];
       return merged;
