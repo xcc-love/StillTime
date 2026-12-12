@@ -203,7 +203,11 @@ class StandByMonitorService : Service() {
         if (requireCharging && !isCharging) return
         if (isStandByShowing) return
         // 手动退出后保留 2.5 秒冷却期，避免退出瞬间手机还横着立刻又弹起
-        if (System.currentTimeMillis() - lastStandByClosedAtMs < 2500L) return
+        // 冷却期内丢弃时必须重置触发锁，防止 lastReportedState 提前锁死在横屏态导致后续无法再次唤醒
+        if (System.currentTimeMillis() - lastStandByClosedAtMs < 2500L) {
+            orientationDetector?.resetTriggerLock()
+            return
+        }
         if (!PermissionHelper.isOverlayGranted(this)) return
 
         val launchIntent = Intent(this, StandByActivity::class.java).apply {

@@ -6,6 +6,12 @@ enum PetVoiceModeType {
   coin,
   dice,
   randomNumber,
+  moodIdle,
+  moodListening,
+  moodThinking,
+  moodSpeaking,
+  moodDizzy,
+  moodSleepy,
   unknown,
 }
 
@@ -48,16 +54,14 @@ class PetVoiceParser {
       );
     }
 
-    // 2. 专注模式：包含“专注”且包含时间（或默认 25 分钟）
+    // 2. 专注模式：包含“专注”（有具体时长按指定时长，否则默认 25 分钟）
     if (text.contains('专注')) {
-      final dur = _extractDuration(text);
-      if (dur != null) {
-        return PetVoiceIntent(
-          type: PetVoiceModeType.focus,
-          duration: dur,
-          rawText: text,
-        );
-      }
+      final dur = _extractDuration(text) ?? const Duration(minutes: 25);
+      return PetVoiceIntent(
+        type: PetVoiceModeType.focus,
+        duration: dur,
+        rawText: text,
+      );
     }
 
     // 3. 随机决策小游戏：抛硬币 / 筛子(骰子) / 随机数
@@ -69,6 +73,34 @@ class PetVoiceParser {
     }
     if (text.contains('随机数') || text.contains('随机')) {
       return PetVoiceIntent(type: PetVoiceModeType.randomNumber, rawText: text);
+    }
+
+    // 4. 表情切换指令：聆听 / 思考 / 说话 / 眩晕 / 困倦 / 待机
+    if (text.contains('聆听') || text.contains('倾听') || text.contains('听我说')) {
+      return PetVoiceIntent(type: PetVoiceModeType.moodListening, rawText: text);
+    }
+    if (text.contains('思考') || text.contains('想一想') || text.contains('想想')) {
+      return PetVoiceIntent(type: PetVoiceModeType.moodThinking, rawText: text);
+    }
+    if (text.contains('说话') || text.contains('讲话') || text.contains('开口')) {
+      return PetVoiceIntent(type: PetVoiceModeType.moodSpeaking, rawText: text);
+    }
+    if (text.contains('眩晕') ||
+        text.contains('晕眩') ||
+        text.contains('头晕') ||
+        text.contains('晕了') ||
+        text.contains('装晕')) {
+      return PetVoiceIntent(type: PetVoiceModeType.moodDizzy, rawText: text);
+    }
+    if (text.contains('困倦') ||
+        text.contains('困了') ||
+        text.contains('睡觉') ||
+        text.contains('打瞌睡') ||
+        text.contains('想睡')) {
+      return PetVoiceIntent(type: PetVoiceModeType.moodSleepy, rawText: text);
+    }
+    if (text.contains('待机') || text.contains('正常') || text.contains('恢复表情')) {
+      return PetVoiceIntent(type: PetVoiceModeType.moodIdle, rawText: text);
     }
 
     return PetVoiceIntent(type: PetVoiceModeType.unknown, rawText: text);

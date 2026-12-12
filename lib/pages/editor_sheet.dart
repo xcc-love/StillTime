@@ -892,7 +892,7 @@ class _EditorSheetState extends State<EditorSheet> with WidgetsBindingObserver {
                         const SizedBox(height: 6),
                         const _AiGuideLine(
                           title: '专注模式',
-                          desc: '说“陪我专注 25 分钟”，自动戴上耳机并开启底部进度条，结束时轻声提醒休息。',
+                          desc: '说“专注”或“陪我专注 25 分钟”（未带时长默认 25 分钟），自动戴上耳机并开启底部进度条，结束时轻声提醒休息。',
                         ),
                         const SizedBox(height: 6),
                         const _AiGuideLine(
@@ -908,6 +908,11 @@ class _EditorSheetState extends State<EditorSheet> with WidgetsBindingObserver {
                         const _AiGuideLine(
                           title: '随时取消',
                           desc: '专注或倒计时期间，说“取消专注”或“取消倒计时”即可立即结束。',
+                        ),
+                        const SizedBox(height: 6),
+                        const _AiGuideLine(
+                          title: '表情指令',
+                          desc: '说“聆听”、“思考”、“说话”、“眩晕”、“困倦”或“待机”（也支持“听我说”、“想一想”、“头晕”、“困了”），切换并保持对应表情。',
                         ),
                       ],
                     ),

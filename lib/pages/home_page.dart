@@ -24,6 +24,7 @@ class _HomePageState extends State<HomePage> {
   bool _burnInEnabled = true;
   bool _loaded = false;
   bool _appeared = false;
+  bool _checkedLaunchPermissions = false;
 
   @override
   void initState() {
@@ -55,6 +56,51 @@ class _HomePageState extends State<HomePage> {
     if (monitor) {
       NativeBridge.startMonitorService(requireCharging: reqCharge);
     }
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _checkRequiredPermissionsOnLaunch();
+    });
+  }
+
+  Future<void> _checkRequiredPermissionsOnLaunch() async {
+    if (_checkedLaunchPermissions || !mounted) return;
+    _checkedLaunchPermissions = true;
+
+    final perm = await NativeBridge.getPermissionStatus();
+    if (!mounted || !perm.isFromNative || perm.isReadyForAutoTrigger) return;
+
+    final missing = <String>[
+      if (!perm.overlayGranted) '悬浮窗 / 上层显示权限',
+      if (!perm.notificationGranted) '后台通知权限',
+    ];
+
+    final shouldOpen = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AppleStyleDialog(
+        title: '开启必需权限以正常待机',
+        subtitle: '横置自动唤醒待机界面需要开启：${missing.join('、')}。是否现在前往设置？',
+        cancelText: '稍后再说',
+        confirmText: '去开启',
+        onCancel: () => Navigator.of(ctx).pop(false),
+        onConfirm: () => Navigator.of(ctx).pop(true),
+      ),
+    );
+
+    if (shouldOpen == true && mounted) {
+      _openSettingsSheet();
+    }
+  }
+
+  void _openSettingsSheet() {
+    PermissionGuideSheet.show(
+      context,
+      monitorEnabled: _monitorEnabled,
+      requireCharging: _requireCharging,
+      burnInEnabled: _burnInEnabled,
+      onMonitorChanged: _onMonitorChanged,
+      onRequireChargingChanged: _onRequireChargingChanged,
+      onBurnInChanged: _onBurnInChanged,
+    );
   }
 
   ScreensaverConfig get _activeConfig => _configs.firstWhere(
@@ -395,16 +441,7 @@ class _HomePageState extends State<HomePage> {
                           child: Padding(
                             padding: const EdgeInsets.fromLTRB(16, 20, 16, 36),
                             child: GestureDetector(
-                              onTap: () => PermissionGuideSheet.show(
-                                context,
-                                monitorEnabled: _monitorEnabled,
-                                requireCharging: _requireCharging,
-                                burnInEnabled: _burnInEnabled,
-                                onMonitorChanged: _onMonitorChanged,
-                                onRequireChargingChanged:
-                                    _onRequireChargingChanged,
-                                onBurnInChanged: _onBurnInChanged,
-                              ),
+                              onTap: _openSettingsSheet,
                               child: Container(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 16,

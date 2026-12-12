@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../models/screensaver_config.dart';
 import '../../services/native_bridge.dart';
+import '../../services/offline_asr_service.dart';
 import '../../services/tts_service.dart';
 import '../../services/wake_word_service.dart';
 import '../../utils/pet_voice_parser.dart';
@@ -128,6 +129,7 @@ class _AiPetFaceState extends State<AiPetFace>
     _overrideTimer?.cancel();
     _countdownTimer?.cancel();
     _decisionHideTimer?.cancel();
+    OfflineAsrService.instance.cancel();
     WakeWordService.instance.stop();
     _controller.dispose();
     super.dispose();
@@ -243,16 +245,24 @@ class _AiPetFaceState extends State<AiPetFace>
       _statusHint = fromWakeWord ? '已唤醒，请说指令…' : '正在聆听…';
     });
 
-    // 先暂停离线唤醒录音器释放麦克风，避免与系统 SpeechRecognizer 抢占音频设备
+    // 先暂停离线唤醒录音器释放麦克风，避免与指令识别抢占音频设备
     await WakeWordService.instance.pause();
 
     // 语音唤醒触发时先播放短促清脆的提示音，再开启后续指令识别
     if (fromWakeWord) {
       await NativeBridge.playWakeChime();
+      await Future.delayed(const Duration(milliseconds: 120));
       if (!mounted) return;
     }
 
-    final res = await NativeBridge.startVoiceListen();
+    // 使用本地离线中文 ASR（不依赖系统 SpeechRecognizer，兼容华为/荣耀/小米等全机型）
+    final res = await OfflineAsrService.instance.listen(
+      onPartialText: (partial) {
+        if (mounted && _isVoiceListening) {
+          setState(() => _statusHint = partial);
+        }
+      },
+    );
     if (!mounted) return;
 
     final status = res['status'] as String? ?? 'error';
@@ -276,6 +286,7 @@ class _AiPetFaceState extends State<AiPetFace>
     } else if (status == 'unavailable') {
       _showHint('系统未内置语音识别引擎');
     } else if (status != 'cancelled') {
+      debugPrint('[AiPetFace] voice listen failed: $res');
       _showHint('没有听清，请再试一次');
     } else {
       setState(() => _statusHint = null);
@@ -323,10 +334,44 @@ class _AiPetFaceState extends State<AiPetFace>
           speechBuilder: (val) => '随机数是 $val',
         );
         return true;
+      case PetVoiceModeType.moodIdle:
+        await _switchMoodByVoice(AiPetMood.idle, '好的，已恢复待机');
+        return true;
+      case PetVoiceModeType.moodListening:
+        await _switchMoodByVoice(AiPetMood.listening, '我在认真听着呢');
+        return true;
+      case PetVoiceModeType.moodThinking:
+        await _switchMoodByVoice(AiPetMood.thinking, '让我想一想');
+        return true;
+      case PetVoiceModeType.moodSpeaking:
+        await _switchMoodByVoice(AiPetMood.speaking, '你好呀，很高兴陪着你');
+        return true;
+      case PetVoiceModeType.moodDizzy:
+        await _switchMoodByVoice(AiPetMood.dizzy, '哎呀，有点晕乎乎的');
+        return true;
+      case PetVoiceModeType.moodSleepy:
+        await _switchMoodByVoice(AiPetMood.sleepy, '好困呀，打个盹');
+        return true;
       case PetVoiceModeType.unknown:
         _showHint('识别到：“$rawText”');
         return false;
     }
+  }
+
+  /// 通过语音指令直接切换基础表情，播报完成后保持该表情
+  Future<void> _switchMoodByVoice(AiPetMood mood, String speech) async {
+    _overrideTimer?.cancel();
+    _decisionHideTimer?.cancel();
+    _countdownTimer?.cancel();
+    setState(() {
+      _decisionTitle = null;
+      _decisionValue = null;
+      _statusHint = null;
+      _totalDuration = Duration.zero;
+      _remainingDuration = Duration.zero;
+      _baseMood = mood;
+    });
+    await _speakZh(speech);
   }
 
   /// 语音取消当前倒计时或专注状态
@@ -422,33 +467,6 @@ class _AiPetFaceState extends State<AiPetFace>
           });
         }
       });
-    });
-  }
-
-  void _switchDebugMood(AiPetMood mood) {
-    _overrideTimer?.cancel();
-    _decisionHideTimer?.cancel();
-    setState(() {
-      _decisionTitle = null;
-      _decisionValue = null;
-      _statusHint = null;
-      _overrideMood = null;
-    });
-
-    if (mood == AiPetMood.focus) {
-      _startTimedMode(AiPetMood.focus, const Duration(minutes: 25));
-      return;
-    }
-    if (mood == AiPetMood.countdown) {
-      _startTimedMode(AiPetMood.countdown, const Duration(minutes: 10));
-      return;
-    }
-
-    _countdownTimer?.cancel();
-    setState(() {
-      _totalDuration = Duration.zero;
-      _remainingDuration = Duration.zero;
-      _baseMood = mood;
     });
   }
 
@@ -767,118 +785,10 @@ class _AiPetFaceState extends State<AiPetFace>
                   ),
                 ),
 
-              // 7. 全屏待机交互底部表情测试栏（覆盖当前所有 10 种表情状态，方便直观切换测试）
-              if (widget.interactive && !isSmall)
-                Positioned(
-                  bottom: _baseMood == AiPetMood.focus ? 42 : 20,
-                  left: 16,
-                  right: 16,
-                  child: Center(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.06),
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.08),
-                        ),
-                      ),
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: _moodTestItems.map((item) {
-                            final selected = mood == item.mood;
-                            return _PetMoodBtn(
-                              icon: item.icon,
-                              label: item.label,
-                              selected: selected,
-                              color: c,
-                              onTap: () => _switchDebugMood(item.mood),
-                            );
-                          }).toList(),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
             ],
           ),
         );
       },
-    );
-  }
-}
-
-class _MoodTestItem {
-  final AiPetMood mood;
-  final String label;
-  final IconData icon;
-
-  const _MoodTestItem(this.mood, this.label, this.icon);
-}
-
-const List<_MoodTestItem> _moodTestItems = [
-  _MoodTestItem(AiPetMood.idle, '待机', Icons.sentiment_satisfied_rounded),
-  _MoodTestItem(AiPetMood.listening, '聆听', Icons.hearing_rounded),
-  _MoodTestItem(AiPetMood.thinking, '思考', Icons.more_horiz_rounded),
-  _MoodTestItem(AiPetMood.speaking, '说话', Icons.record_voice_over_rounded),
-  _MoodTestItem(AiPetMood.dizzy, '晕眩', Icons.cyclone_rounded),
-  _MoodTestItem(AiPetMood.sleepy, '困倦', Icons.bedtime_rounded),
-  _MoodTestItem(AiPetMood.focus, '专注', Icons.headphones_rounded),
-  _MoodTestItem(AiPetMood.countdown, '倒计时', Icons.timer_rounded),
-];
-
-class _PetMoodBtn extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final bool selected;
-  final Color color;
-  final VoidCallback onTap;
-
-  const _PetMoodBtn({
-    required this.icon,
-    required this.label,
-    required this.selected,
-    required this.color,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Container(
-        margin: const EdgeInsets.symmetric(horizontal: 2),
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-        decoration: BoxDecoration(
-          color: selected ? color.withValues(alpha: 0.24) : Colors.transparent,
-          borderRadius: BorderRadius.circular(999),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              icon,
-              size: 16,
-              color: selected ? color : Colors.white.withValues(alpha: 0.72),
-            ),
-            const SizedBox(width: 4),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                color: selected ? color : Colors.white.withValues(alpha: 0.72),
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

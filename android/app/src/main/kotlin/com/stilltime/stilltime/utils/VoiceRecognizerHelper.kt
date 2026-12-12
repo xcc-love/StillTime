@@ -117,6 +117,7 @@ class VoiceRecognizerHelper(private val activity: Activity) {
                 override fun onEndOfSpeech() {}
 
                 override fun onError(error: Int) {
+                    android.util.Log.w("VoiceRecognizerHelper", "onError code=$error, partial=$latestPartialText")
                     if (latestPartialText.isNotEmpty()) {
                         finishWith(mapOf("status" to "ok", "text" to latestPartialText))
                     } else {
@@ -156,14 +157,26 @@ class VoiceRecognizerHelper(private val activity: Activity) {
             putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L)
             putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L)
         }
-        recognizer?.startListening(intent)
+        try {
+            recognizer?.startListening(intent)
+        } catch (e: SecurityException) {
+            android.util.Log.w("VoiceRecognizerHelper", "startListening SecurityException: ${e.message}")
+            finishWith(mapOf("status" to "unavailable"))
+        } catch (e: Exception) {
+            android.util.Log.w("VoiceRecognizerHelper", "startListening failed: ${e.message}")
+            finishWith(mapOf("status" to "error", "message" to (e.message ?: "unknown")))
+        }
     }
 
     fun cancel() {
-        pendingResult?.success(mapOf("status" to "cancelled"))
+        val res = pendingResult
         pendingResult = null
-        recognizer?.destroy()
+        val oldRecognizer = recognizer
         recognizer = null
+        try {
+            oldRecognizer?.destroy()
+        } catch (_: Exception) {}
+        safeReply(res, mapOf("status" to "cancelled"))
     }
 
     fun destroy() {
@@ -174,8 +187,20 @@ class VoiceRecognizerHelper(private val activity: Activity) {
     private fun finishWith(payload: Map<String, Any>) {
         val res = pendingResult
         pendingResult = null
-        recognizer?.destroy()
+        val oldRecognizer = recognizer
         recognizer = null
-        res?.success(payload)
+        try {
+            oldRecognizer?.destroy()
+        } catch (_: Exception) {}
+        safeReply(res, payload)
+    }
+
+    private fun safeReply(result: MethodChannel.Result?, payload: Map<String, Any>) {
+        if (result == null) return
+        try {
+            result.success(payload)
+        } catch (e: Exception) {
+            android.util.Log.w("VoiceRecognizerHelper", "safeReply skipped: ${e.message}")
+        }
     }
 }

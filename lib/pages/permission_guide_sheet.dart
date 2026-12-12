@@ -57,6 +57,7 @@ class _PermissionGuideSheetState extends State<PermissionGuideSheet>
     batteryOptimizationIgnored: false,
     notificationGranted: true,
   );
+  bool _micGranted = false;
   late bool _monitorEnabled;
   late bool _requireCharging;
   late bool _burnInEnabled;
@@ -85,9 +86,15 @@ class _PermissionGuideSheetState extends State<PermissionGuideSheet>
   }
 
   Future<void> _refreshStatus() async {
-    final res = await NativeBridge.getPermissionStatus();
+    final results = await Future.wait([
+      NativeBridge.getPermissionStatus(),
+      NativeBridge.checkMicPermission(),
+    ]);
     if (mounted) {
-      setState(() => _status = res);
+      setState(() {
+        _status = results[0] as NativePermissionStatus;
+        _micGranted = results[1] as bool;
+      });
     }
   }
 
@@ -281,6 +288,16 @@ class _PermissionGuideSheetState extends State<PermissionGuideSheet>
                       subtitle: '防止息屏或后台时系统冻结横屏监听服务',
                       granted: _status.batteryOptimizationIgnored,
                       onTap: () => NativeBridge.requestBatteryOptimization(),
+                    ),
+                    Divider(
+                      height: 1,
+                      color: Colors.white.withValues(alpha: 0.06),
+                    ),
+                    _PermissionTile(
+                      title: '麦克风权限',
+                      subtitle: 'AI 助手语音对话与唤醒词识别需要开启',
+                      granted: _micGranted,
+                      onTap: () => NativeBridge.requestMicPermission(),
                     ),
                   ],
                 ),

@@ -21,6 +21,7 @@ class WakeWordService {
   StreamSubscription<dynamic>? _pcmSub;
 
   String _loadedWakeWord = '';
+  VoidCallback? _onDetected;
   bool _bindingsInited = false;
   bool _isRunning = false;
   bool _isPaused = false;
@@ -40,31 +41,19 @@ class WakeWordService {
       await _ensureSpotterReady(cleanWord);
       if (_spotter == null || _stream == null) return false;
 
+      _onDetected = onDetected;
+      await _attachPcmStream();
+
       // 向原生请求开启 16kHz PCM 麦克风采集（若未解锁或无权限会返回 false）
       final micOk = await NativeBridge.startWakeAudioStream();
-      if (!micOk) return false;
+      if (!micOk) {
+        await _pcmSub?.cancel();
+        _pcmSub = null;
+        return false;
+      }
 
-      await _pcmSub?.cancel();
       _isPaused = false;
       _isRunning = true;
-
-      _pcmSub = _pcmChannel.receiveBroadcastStream().listen((chunk) {
-        if (!_isRunning || _isPaused || _spotter == null || _stream == null) {
-          return;
-        }
-        if (chunk is Uint8List && chunk.isNotEmpty) {
-          final samples = _pcm16ToFloat32(chunk);
-          _stream!.acceptWaveform(samples: samples, sampleRate: 16000);
-          while (_spotter!.isReady(_stream!)) {
-            _spotter!.decode(_stream!);
-          }
-          final res = _spotter!.getResult(_stream!);
-          if (res.keyword.trim().isNotEmpty) {
-            _spotter!.reset(_stream!);
-            onDetected();
-          }
-        }
-      });
       return true;
     } catch (e) {
       debugPrint('[WakeWordService] start failed: $e');
@@ -73,22 +62,50 @@ class WakeWordService {
     }
   }
 
+  /// 订阅原生 16kHz PCM 音频流（每次 start/resume 均需重新绑定，避免被 ASR 覆盖后收不到数据）
+  Future<void> _attachPcmStream() async {
+    await _pcmSub?.cancel();
+    _pcmSub = _pcmChannel.receiveBroadcastStream().listen((chunk) {
+      if (!_isRunning || _isPaused || _spotter == null || _stream == null) {
+        return;
+      }
+      if (chunk is Uint8List && chunk.isNotEmpty) {
+        final samples = _pcm16ToFloat32(chunk);
+        _stream!.acceptWaveform(samples: samples, sampleRate: 16000);
+        while (_spotter!.isReady(_stream!)) {
+          _spotter!.decode(_stream!);
+        }
+        final res = _spotter!.getResult(_stream!);
+        if (res.keyword.trim().isNotEmpty) {
+          _spotter!.reset(_stream!);
+          _onDetected?.call();
+        }
+      }
+    });
+  }
+
   /// 临时暂停唤醒检测（例如正在进行指令识别或 TTS 播报时，避免麦克风冲突与自唤醒）
   Future<void> pause() async {
     if (!_isRunning || _isPaused) return;
     _isPaused = true;
+    await _pcmSub?.cancel();
+    _pcmSub = null;
     await NativeBridge.stopWakeAudioStream();
   }
 
-  /// 恢复唤醒检测
+  /// 恢复唤醒检测（重新绑定 EventChannel 订阅后再开启原生音频采集）
   Future<bool> resume() async {
     if (!_isRunning || !_isPaused) return false;
     if (_spotter != null && _stream != null) {
       _spotter!.reset(_stream!);
     }
+    await _attachPcmStream();
     final ok = await NativeBridge.startWakeAudioStream();
     if (ok) {
       _isPaused = false;
+    } else {
+      await _pcmSub?.cancel();
+      _pcmSub = null;
     }
     return ok;
   }
@@ -97,6 +114,7 @@ class WakeWordService {
   Future<void> stop() async {
     _isRunning = false;
     _isPaused = false;
+    _onDetected = null;
     await _pcmSub?.cancel();
     _pcmSub = null;
     await NativeBridge.stopWakeAudioStream();

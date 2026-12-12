@@ -6,11 +6,13 @@ class NativePermissionStatus {
   final bool overlayGranted;
   final bool batteryOptimizationIgnored;
   final bool notificationGranted;
+  final bool isFromNative;
 
   const NativePermissionStatus({
     required this.overlayGranted,
     required this.batteryOptimizationIgnored,
     required this.notificationGranted,
+    this.isFromNative = true,
   });
 
   bool get isReadyForAutoTrigger => overlayGranted && notificationGranted;
@@ -80,6 +82,7 @@ class NativeBridge {
       overlayGranted: false,
       batteryOptimizationIgnored: false,
       notificationGranted: false,
+      isFromNative: false,
     );
   }
 

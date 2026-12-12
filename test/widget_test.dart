@@ -96,5 +96,16 @@ void main() {
         PetVoiceParser.parse('来个随机数').type, PetVoiceModeType.randomNumber);
     expect(PetVoiceParser.parse('取消倒计时').type, PetVoiceModeType.cancel);
     expect(PetVoiceParser.parse('停止专注').type, PetVoiceModeType.cancel);
+
+    final defaultFocus = PetVoiceParser.parse('进入专注');
+    expect(defaultFocus.type, PetVoiceModeType.focus);
+    expect(defaultFocus.duration, const Duration(minutes: 25));
+
+    expect(PetVoiceParser.parse('聆听').type, PetVoiceModeType.moodListening);
+    expect(PetVoiceParser.parse('思考').type, PetVoiceModeType.moodThinking);
+    expect(PetVoiceParser.parse('说话').type, PetVoiceModeType.moodSpeaking);
+    expect(PetVoiceParser.parse('眩晕').type, PetVoiceModeType.moodDizzy);
+    expect(PetVoiceParser.parse('困倦').type, PetVoiceModeType.moodSleepy);
+    expect(PetVoiceParser.parse('恢复待机').type, PetVoiceModeType.moodIdle);
   });
 }
