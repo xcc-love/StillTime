@@ -276,7 +276,14 @@ class _AiPetFaceState extends State<AiPetFace>
     var deferredWakeResume = false;
     if (status == 'ok') {
       final text = res['text'] as String? ?? '';
-      deferredWakeResume = await _handleVoiceCommand(text);
+      final rawCandidates = res['candidates'];
+      final candidates = rawCandidates is List
+          ? rawCandidates.map((e) => e.toString()).toList()
+          : <String>[text];
+      deferredWakeResume = await _handleVoiceCommand(
+        text,
+        candidates: candidates,
+      );
     } else if (status == 'locked' ||
         status == 'locked_cancelled' ||
         status == 'locked_error') {
@@ -297,9 +304,14 @@ class _AiPetFaceState extends State<AiPetFace>
     }
   }
 
-  /// 解析并执行语音指令；返回值表示是否由后续异步 TTS 负责恢复唤醒引擎
-  Future<bool> _handleVoiceCommand(String rawText) async {
-    final intent = PetVoiceParser.parse(rawText);
+  /// 解析并执行语音指令（支持多候选与同音容错）；返回值表示是否由后续异步 TTS 负责恢复唤醒引擎
+  Future<bool> _handleVoiceCommand(
+    String rawText, {
+    List<String> candidates = const [],
+  }) async {
+    final intent = candidates.isNotEmpty
+        ? PetVoiceParser.parseCandidates(candidates, fallback: rawText)
+        : PetVoiceParser.parse(rawText);
     switch (intent.type) {
       case PetVoiceModeType.focus:
         _startTimedMode(AiPetMood.focus, intent.duration);
@@ -310,7 +322,7 @@ class _AiPetFaceState extends State<AiPetFace>
         await _speakZh('倒计时 ${_formatDurationZh(intent.duration)}，开始');
         return true;
       case PetVoiceModeType.cancel:
-        final msg = _cancelTimedModeByVoice(rawText);
+        final msg = _cancelTimedModeByVoice(intent.rawText);
         await _speakZh(msg);
         return true;
       case PetVoiceModeType.coin:
@@ -353,7 +365,7 @@ class _AiPetFaceState extends State<AiPetFace>
         await _switchMoodByVoice(AiPetMood.sleepy, '好困呀，打个盹');
         return true;
       case PetVoiceModeType.unknown:
-        _showHint('识别到：“$rawText”');
+        _showHint('识别到：“${intent.rawText}”');
         return false;
     }
   }

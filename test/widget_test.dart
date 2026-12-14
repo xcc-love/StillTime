@@ -107,6 +107,25 @@ void main() {
     expect(PetVoiceParser.parse('眩晕').type, PetVoiceModeType.moodDizzy);
     expect(PetVoiceParser.parse('困倦').type, PetVoiceModeType.moodSleepy);
     expect(PetVoiceParser.parse('恢复待机').type, PetVoiceModeType.moodIdle);
+
+    // 同音字与近音词纠错 + 多候选匹配
+    final homophoneCountdown = PetVoiceParser.parse('到计时十分钟');
+    expect(homophoneCountdown.type, PetVoiceModeType.countdown);
+    expect(homophoneCountdown.duration, const Duration(minutes: 10));
+
+    final homophoneFocus = PetVoiceParser.parse('陪我专住25分种');
+    expect(homophoneFocus.type, PetVoiceModeType.focus);
+    expect(homophoneFocus.duration, const Duration(minutes: 25));
+
+    expect(PetVoiceParser.parse('回复表情').type, PetVoiceModeType.moodIdle);
+    expect(PetVoiceParser.parse('带机').type, PetVoiceModeType.moodIdle);
+    expect(PetVoiceParser.parse('抛应闭').type, PetVoiceModeType.coin);
+    expect(PetVoiceParser.parse('掷晒子').type, PetVoiceModeType.dice);
+    expect(PetVoiceParser.parse('灵听').type, PetVoiceModeType.moodListening);
+
+    final multi = PetVoiceParser.parseCandidates(['不知道什么词', '到计时五分钟']);
+    expect(multi.type, PetVoiceModeType.countdown);
+    expect(multi.duration, const Duration(minutes: 5));
   });
 
   test('赛博电子鱼缸配置支持序列化与默认值', () {

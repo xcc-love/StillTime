@@ -119,20 +119,39 @@ class VoiceRecognizerHelper(private val activity: Activity) {
                 override fun onError(error: Int) {
                     android.util.Log.w("VoiceRecognizerHelper", "onError code=$error, partial=$latestPartialText")
                     if (latestPartialText.isNotEmpty()) {
-                        finishWith(mapOf("status" to "ok", "text" to latestPartialText))
+                        finishWith(
+                            mapOf(
+                                "status" to "ok",
+                                "text" to latestPartialText,
+                                "candidates" to listOf(latestPartialText)
+                            )
+                        )
                     } else {
                         finishWith(mapOf("status" to "error", "code" to error))
                     }
                 }
 
                 override fun onResults(results: Bundle?) {
-                    val list = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                    val text = list?.firstOrNull()?.trim() ?: ""
-                    val resolved = text.ifEmpty { latestPartialText }
-                    if (resolved.isEmpty()) {
+                    val rawList = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        ?.map { it.trim() }
+                        ?.filter { it.isNotEmpty() }
+                        ?.distinct()
+                        ?: emptyList()
+                    val candidates = if (latestPartialText.isNotEmpty() && !rawList.contains(latestPartialText)) {
+                        rawList + latestPartialText
+                    } else {
+                        rawList
+                    }
+                    if (candidates.isEmpty()) {
                         finishWith(mapOf("status" to "empty"))
                     } else {
-                        finishWith(mapOf("status" to "ok", "text" to resolved))
+                        finishWith(
+                            mapOf(
+                                "status" to "ok",
+                                "text" to candidates.first(),
+                                "candidates" to candidates
+                            )
+                        )
                     }
                 }
 
@@ -151,7 +170,7 @@ class VoiceRecognizerHelper(private val activity: Activity) {
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "zh-CN")
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 3000L)
             putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L)
