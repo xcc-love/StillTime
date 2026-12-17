@@ -114,8 +114,50 @@ flutter build appbundle --release
 
 ## 离线语音模型资源（端侧 STT / TTS）
 
-由于端侧高精度语音模型体积超过 GitHub 单文件 `100 MB` 限制，大模型 `.onnx` / `.onnx.gz` 文件已加入 `.gitignore`。克隆仓库后请下载以下开源模型并按目录放置（若项目启用了 `.gz` 压缩资产，请用 gzip 压缩为 `.onnx.gz`）：
+由于端侧高精度语音模型体积超过 GitHub 单文件 `100 MB` 限制，`assets/asr/`、`assets/tts_zh/`、`assets/tts_en/` 下的 `.onnx` / `.onnx.gz` 大模型文件已加入 `.gitignore`（词表 `tokens.txt`、`lexicon.txt`、`*.fst` 及轻量唤醒词模型 `assets/kws/` 已随仓库自带）。
 
-- **`assets/asr/`**（流式中文语音识别）：`sherpa-onnx-streaming-zipformer-zh-int8-2025-06-30` 中的 `encoder.int8.onnx`、`decoder.onnx`、`joiner.int8.onnx`
-- **`assets/tts_zh/`**（中文默认女声）：`matcha-icefall-zh-baker` 中的 `model-steps-3.onnx` 与声码器 `vocos-22khz-univ.onnx`
-- **`assets/tts_en/`**（英文单词卡美式女声）：`vits-ljs` 中的 `vits-ljs.int8.onnx`（或 `vits-ljs.onnx`）
+克隆仓库后，按以下步骤下载并引入模型即可编译运行：
+
+### 1. GitHub 官方模型下载地址
+
+1. **流式高精度中文语音识别（STT）**：
+   - https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-streaming-zipformer-zh-int8-2025-06-30.tar.bz2
+2. **中文专精女声（AI 助手 TTS）**：
+   - https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/matcha-icefall-zh-baker.tar.bz2
+3. **中文 TTS 声码器（Vocos 22kHz）**：
+   - https://github.com/k2-fsa/sherpa-onnx/releases/download/vocoder-models/vocos-22khz-univ.onnx
+4. **英文专精美式女声（英语单词卡 TTS）**：
+   - https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-ljs.tar.bz2
+
+### 2. 解压、压缩为 `.onnx.gz` 并放入对应目录
+
+项目为了减小 APK 安装包体积，`pubspec.yaml` 中统一引用了 gzip 压缩后的 `.onnx.gz` 文件（App 首次运行时会自动解压到应用私有目录）。将上面 4 个文件下载到同一目录（例如 `Downloads`）后，解压并按如下映射压缩放入项目根目录：
+
+| 源模型文件 | 压缩后的目标路径（项目内） |
+| :--- | :--- |
+| `sherpa-onnx-streaming-zipformer-zh-int8-2025-06-30/encoder.int8.onnx` | `assets/asr/encoder.int8.onnx.gz` |
+| `sherpa-onnx-streaming-zipformer-zh-int8-2025-06-30/decoder.onnx` | `assets/asr/decoder.onnx.gz` |
+| `sherpa-onnx-streaming-zipformer-zh-int8-2025-06-30/joiner.int8.onnx` | `assets/asr/joiner.int8.onnx.gz` |
+| `matcha-icefall-zh-baker/model-steps-3.onnx` | `assets/tts_zh/model-steps-3.onnx.gz` |
+| `vocos-22khz-univ.onnx` | `assets/tts_zh/vocos-22khz-univ.onnx.gz` |
+| `vits-ljs/vits-ljs.onnx`（或 `vits-ljs.int8.onnx`） | `assets/tts_en/vits-ljs.int8.onnx.gz` |
+
+**Git Bash 一键解压并引入示例**（假设 4 个文件在 `~/Downloads`，在项目根目录执行）：
+
+```bash
+mkdir -p /tmp/st_models
+tar -xjf ~/Downloads/sherpa-onnx-streaming-zipformer-zh-int8-2025-06-30.tar.bz2 -C /tmp/st_models
+tar -xjf ~/Downloads/matcha-icefall-zh-baker.tar.bz2 -C /tmp/st_models
+tar -xjf ~/Downloads/vits-ljs.tar.bz2 -C /tmp/st_models
+
+gzip -c /tmp/st_models/sherpa-onnx-streaming-zipformer-zh-int8-2025-06-30/encoder.int8.onnx > assets/asr/encoder.int8.onnx.gz
+gzip -c /tmp/st_models/sherpa-onnx-streaming-zipformer-zh-int8-2025-06-30/decoder.onnx > assets/asr/decoder.onnx.gz
+gzip -c /tmp/st_models/sherpa-onnx-streaming-zipformer-zh-int8-2025-06-30/joiner.int8.onnx > assets/asr/joiner.int8.onnx.gz
+gzip -c /tmp/st_models/matcha-icefall-zh-baker/model-steps-3.onnx > assets/tts_zh/model-steps-3.onnx.gz
+gzip -c ~/Downloads/vocos-22khz-univ.onnx > assets/tts_zh/vocos-22khz-univ.onnx.gz
+gzip -c /tmp/st_models/vits-ljs/vits-ljs.onnx > assets/tts_en/vits-ljs.int8.onnx.gz
+
+rm -rf /tmp/st_models
+```
+
+放置完成后，直接执行 `flutter pub get` 与 `flutter run` / `flutter build apk` 即可完成打包。
