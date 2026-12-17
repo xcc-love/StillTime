@@ -58,14 +58,24 @@ flutter:
   uses-material-design: true
   assets:
     - assets/vocab/high_freq_words.json
-    - assets/kws/encoder.int8.onnx
-    - assets/kws/decoder.onnx
-    - assets/kws/joiner.int8.onnx
+    - assets/kws/encoder.int8.onnx.gz
+    - assets/kws/decoder.onnx.gz
+    - assets/kws/joiner.int8.onnx.gz
     - assets/kws/tokens.txt
-    - assets/asr/encoder.int8.onnx
-    - assets/asr/decoder.int8.onnx
-    - assets/asr/joiner.int8.onnx
+    - assets/asr/encoder.int8.onnx.gz
+    - assets/asr/decoder.onnx.gz
+    - assets/asr/joiner.int8.onnx.gz
     - assets/asr/tokens.txt
+    - assets/tts_zh/model-steps-3.onnx.gz
+    - assets/tts_zh/vocos-22khz-univ.onnx.gz
+    - assets/tts_zh/lexicon.txt
+    - assets/tts_zh/tokens.txt
+    - assets/tts_zh/date.fst
+    - assets/tts_zh/number.fst
+    - assets/tts_zh/phone.fst
+    - assets/tts_en/vits-ljs.int8.onnx.gz
+    - assets/tts_en/lexicon.txt
+    - assets/tts_en/tokens.txt
 
   # To add assets to your application, add an assets section, like this:
   # assets:

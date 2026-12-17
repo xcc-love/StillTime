@@ -7,6 +7,7 @@ import android.os.Build
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.stilltime.stilltime.service.StandByMonitorService
+import com.stilltime.stilltime.utils.PcmAudioPlayer
 import com.stilltime.stilltime.utils.PermissionHelper
 import com.stilltime.stilltime.utils.TtsManager
 import io.flutter.embedding.android.FlutterActivity
@@ -23,11 +24,15 @@ class MainActivity : FlutterActivity() {
     }
 
     private var ttsManager: TtsManager? = null
+    private var pcmPlayer: PcmAudioPlayer? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         if (ttsManager == null) {
             ttsManager = TtsManager(this)
+        }
+        if (pcmPlayer == null) {
+            pcmPlayer = PcmAudioPlayer()
         }
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CONTROL_CHANNEL)
@@ -104,7 +109,17 @@ class MainActivity : FlutterActivity() {
                         ttsManager?.speak(text, lang, result) ?: result.success(null)
                     }
                     "ttsStop" -> {
+                        pcmPlayer?.stop()
                         ttsManager?.stop()
+                        result.success(null)
+                    }
+                    "playPcmAudio" -> {
+                        val bytes = call.argument<ByteArray>("pcm") ?: ByteArray(0)
+                        val sr = call.argument<Int>("sampleRate") ?: 22050
+                        pcmPlayer?.play(bytes, sr, result) ?: result.success(null)
+                    }
+                    "stopPcmAudio" -> {
+                        pcmPlayer?.stop()
                         result.success(null)
                     }
                     "checkMicPermission" -> {
@@ -128,6 +143,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        pcmPlayer?.stop()
+        pcmPlayer = null
         ttsManager?.shutdown()
         ttsManager = null
         super.onDestroy()

@@ -109,3 +109,13 @@ flutter build appbundle --release
 输出路径：`build\app\outputs\bundle\release\app-release.aab`
 
 > **正式发布签名提示**：当前 `android/app/build.gradle.kts` 中 `release` 构建类型默认使用 `debug` 签名配置以便快速测试。正式上架前，请生成正式 `.jks` 签名密钥并在 `android/key.properties` 与 `android/app/build.gradle.kts` 中配置正式 `signingConfigs`。
+
+---
+
+## 离线语音模型资源（端侧 STT / TTS）
+
+由于端侧高精度语音模型体积超过 GitHub 单文件 `100 MB` 限制，大模型 `.onnx` / `.onnx.gz` 文件已加入 `.gitignore`。克隆仓库后请下载以下开源模型并按目录放置（若项目启用了 `.gz` 压缩资产，请用 gzip 压缩为 `.onnx.gz`）：
+
+- **`assets/asr/`**（流式中文语音识别）：`sherpa-onnx-streaming-zipformer-zh-int8-2025-06-30` 中的 `encoder.int8.onnx`、`decoder.onnx`、`joiner.int8.onnx`
+- **`assets/tts_zh/`**（中文默认女声）：`matcha-icefall-zh-baker` 中的 `model-steps-3.onnx` 与声码器 `vocos-22khz-univ.onnx`
+- **`assets/tts_en/`**（英文单词卡美式女声）：`vits-ljs` 中的 `vits-ljs.int8.onnx`（或 `vits-ljs.onnx`）

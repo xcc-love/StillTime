@@ -15,6 +15,7 @@ import android.view.Surface
 import android.view.WindowManager
 import kotlin.math.abs
 import com.stilltime.stilltime.service.StandByMonitorService
+import com.stilltime.stilltime.utils.PcmAudioPlayer
 import com.stilltime.stilltime.utils.TtsManager
 import com.stilltime.stilltime.utils.VoiceRecognizerHelper
 import com.stilltime.stilltime.utils.WakeAudioRecorder
@@ -51,6 +52,7 @@ class StandByActivity : FlutterActivity(), SensorEventListener {
     private var prevAccelY = 0f
     private var pendingActiveId: String? = null
     private var ttsManager: TtsManager? = null
+    private var pcmPlayer: PcmAudioPlayer? = null
     private var voiceHelper: VoiceRecognizerHelper? = null
     private var wakeRecorder: WakeAudioRecorder? = null
 
@@ -186,6 +188,8 @@ class StandByActivity : FlutterActivity(), SensorEventListener {
         wakeRecorder = null
         voiceHelper?.destroy()
         voiceHelper = null
+        pcmPlayer?.stop()
+        pcmPlayer = null
         ttsManager?.shutdown()
         ttsManager = null
         try {
@@ -198,6 +202,9 @@ class StandByActivity : FlutterActivity(), SensorEventListener {
         super.configureFlutterEngine(flutterEngine)
         if (ttsManager == null) {
             ttsManager = TtsManager(this)
+        }
+        if (pcmPlayer == null) {
+            pcmPlayer = PcmAudioPlayer()
         }
         if (voiceHelper == null) {
             voiceHelper = VoiceRecognizerHelper(this)
@@ -227,7 +234,17 @@ class StandByActivity : FlutterActivity(), SensorEventListener {
                         ttsManager?.speak(text, lang, result) ?: result.success(null)
                     }
                     "ttsStop" -> {
+                        pcmPlayer?.stop()
                         ttsManager?.stop()
+                        result.success(null)
+                    }
+                    "playPcmAudio" -> {
+                        val bytes = call.argument<ByteArray>("pcm") ?: ByteArray(0)
+                        val sr = call.argument<Int>("sampleRate") ?: 22050
+                        pcmPlayer?.play(bytes, sr, result) ?: result.success(null)
+                    }
+                    "stopPcmAudio" -> {
+                        pcmPlayer?.stop()
                         result.success(null)
                     }
                     "startVoiceListen" -> {

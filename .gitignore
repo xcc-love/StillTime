@@ -60,3 +60,11 @@ Thumbs.db
 android/key.properties
 android/.gradle/
 android/local.properties
+
+# 端侧语音大模型资产（体积超过 GitHub 单文件 100MB 限制，本地按 README 说明放置）
+assets/asr/*.onnx
+assets/asr/*.onnx.gz
+assets/tts_zh/*.onnx
+assets/tts_zh/*.onnx.gz
+assets/tts_en/*.onnx
+assets/tts_en/*.onnx.gz

@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
+import 'offline_tts_service.dart';
 
-/// 离线语音朗读服务（通过原生 Android TextToSpeech 通道实现，支持中英文）
+/// 离线语音朗读服务（优先使用中英双专精端侧神经网络 TTS，异常时自动回退原生系统 TTS）
 class TtsService {
   TtsService._();
 
@@ -11,6 +12,10 @@ class TtsService {
   static Future<void> speak(String text, {String lang = 'en-US'}) async {
     final trimmed = text.trim();
     if (trimmed.isEmpty) return;
+
+    final handled = await OfflineTtsService.instance.speak(trimmed, lang: lang);
+    if (handled) return;
+
     try {
       await _channel.invokeMethod<void>('ttsSpeak', {
         'text': trimmed,
@@ -20,6 +25,7 @@ class TtsService {
   }
 
   static Future<void> stop() async {
+    await OfflineTtsService.instance.stop();
     try {
       await _channel.invokeMethod<void>('ttsStop');
     } catch (_) {}

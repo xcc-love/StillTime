@@ -4,10 +4,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
+import '../utils/asset_extractor.dart';
 import 'native_bridge.dart';
 
-/// 离线中文流式语音识别服务（基于 sherpa_onnx Zipformer-zh-14M）
-/// 完全本地推理，不依赖系统 SpeechRecognizer 与网络，全机型行为一致。
+/// 离线中文高精度流式语音识别服务（基于 sherpa_onnx streaming-zipformer-zh-2025-06-30）
+/// 完全本地推理，支持边说边实时出字，不依赖系统 SpeechRecognizer 与网络。
 class OfflineAsrService {
   OfflineAsrService._();
   static final OfflineAsrService instance = OfflineAsrService._();
@@ -158,24 +159,26 @@ class OfflineAsrService {
     }
 
     final dir = await getApplicationSupportDirectory();
-    final asrDir = Directory('${dir.path}/asr');
+    AssetExtractor.removeLegacyDirs(dir.path, const ['asr', 'asr_paraformer']);
+
+    final asrDir = Directory('${dir.path}/asr_zipformer_2025');
     if (!asrDir.existsSync()) {
       asrDir.createSync(recursive: true);
     }
 
-    final encoderPath = await _copyAssetOnce(
-      'assets/asr/encoder.int8.onnx',
+    final encoderPath = await AssetExtractor.extractOnce(
+      'assets/asr/encoder.int8.onnx.gz',
       '${asrDir.path}/encoder.int8.onnx',
     );
-    final decoderPath = await _copyAssetOnce(
-      'assets/asr/decoder.int8.onnx',
-      '${asrDir.path}/decoder.int8.onnx',
+    final decoderPath = await AssetExtractor.extractOnce(
+      'assets/asr/decoder.onnx.gz',
+      '${asrDir.path}/decoder.onnx',
     );
-    final joinerPath = await _copyAssetOnce(
-      'assets/asr/joiner.int8.onnx',
+    final joinerPath = await AssetExtractor.extractOnce(
+      'assets/asr/joiner.int8.onnx.gz',
       '${asrDir.path}/joiner.int8.onnx',
     );
-    final tokensPath = await _copyAssetOnce(
+    final tokensPath = await AssetExtractor.extractOnce(
       'assets/asr/tokens.txt',
       '${asrDir.path}/tokens.txt',
     );
@@ -194,23 +197,11 @@ class OfflineAsrService {
       decodingMethod: 'greedy_search',
       enableEndpoint: true,
       rule1MinTrailingSilence: 2.0,
-      rule2MinTrailingSilence: 1.0,
+      rule2MinTrailingSilence: 0.9,
       rule3MinUtteranceLength: 10.0,
     );
 
     _recognizer = sherpa.OnlineRecognizer(config);
-  }
-
-  Future<String> _copyAssetOnce(String assetKey, String targetPath) async {
-    final file = File(targetPath);
-    if (!file.existsSync() || file.lengthSync() == 0) {
-      final data = await rootBundle.load(assetKey);
-      await file.writeAsBytes(
-        data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
-        flush: true,
-      );
-    }
-    return targetPath;
   }
 
   Float32List _pcm16ToFloat32(Uint8List bytes) {

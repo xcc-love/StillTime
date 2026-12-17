@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 import '../services/native_bridge.dart';
+import '../utils/asset_extractor.dart';
 import '../utils/wake_word_tokenizer.dart';
 
 /// 离线唤醒词监听服务（仅在 AI 助手全屏待机前台且解锁时运行，退出即释放）
@@ -138,10 +139,22 @@ class WakeWordService {
       kwsDir.createSync(recursive: true);
     }
 
-    final encoderPath = await _copyAssetOnce('assets/kws/encoder.int8.onnx', '${kwsDir.path}/encoder.int8.onnx');
-    final decoderPath = await _copyAssetOnce('assets/kws/decoder.onnx', '${kwsDir.path}/decoder.onnx');
-    final joinerPath = await _copyAssetOnce('assets/kws/joiner.int8.onnx', '${kwsDir.path}/joiner.int8.onnx');
-    final tokensPath = await _copyAssetOnce('assets/kws/tokens.txt', '${kwsDir.path}/tokens.txt');
+    final encoderPath = await AssetExtractor.extractOnce(
+      'assets/kws/encoder.int8.onnx.gz',
+      '${kwsDir.path}/encoder.int8.onnx',
+    );
+    final decoderPath = await AssetExtractor.extractOnce(
+      'assets/kws/decoder.onnx.gz',
+      '${kwsDir.path}/decoder.onnx',
+    );
+    final joinerPath = await AssetExtractor.extractOnce(
+      'assets/kws/joiner.int8.onnx.gz',
+      '${kwsDir.path}/joiner.int8.onnx',
+    );
+    final tokensPath = await AssetExtractor.extractOnce(
+      'assets/kws/tokens.txt',
+      '${kwsDir.path}/tokens.txt',
+    );
 
     _validTokens ??= WakeWordTokenizer.parseValidTokens(
       await File(tokensPath).readAsString(),
@@ -185,18 +198,6 @@ class WakeWordService {
     _spotter = sherpa.KeywordSpotter(config);
     _stream = _spotter!.createStream();
     _loadedWakeWord = cleanWord;
-  }
-
-  Future<String> _copyAssetOnce(String assetKey, String targetPath) async {
-    final file = File(targetPath);
-    if (!file.existsSync() || file.lengthSync() == 0) {
-      final data = await rootBundle.load(assetKey);
-      await file.writeAsBytes(
-        data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
-        flush: true,
-      );
-    }
-    return targetPath;
   }
 
   Float32List _pcm16ToFloat32(Uint8List bytes) {
