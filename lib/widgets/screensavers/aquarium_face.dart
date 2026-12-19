@@ -47,6 +47,7 @@ class _FishEntity {
   double respawnTimer = 0.0; // > 0 表示已爆炸等待重生
   double targetVx;
   double targetVy;
+  bool facingRight;
 
   _FishEntity({
     required this.kind,
@@ -62,7 +63,7 @@ class _FishEntity {
     this.scale = 1.0,
     this.targetVx = 0.05,
     this.targetVy = 0.0,
-  });
+  }) : facingRight = vx >= 0;
 }
 
 class _Bubble {
@@ -135,10 +136,18 @@ class _BurstParticle {
 class _Ripple {
   final double x;
   final double y;
+  final Color? color;
+  final double maxRadius;
   double life;
-  final double maxLife = 0.9;
+  final double maxLife;
 
-  _Ripple({required this.x, required this.y}) : life = 0.0;
+  _Ripple({
+    required this.x,
+    required this.y,
+    this.color,
+    this.maxRadius = 42.0,
+    this.maxLife = 0.9,
+  }) : life = 0.0;
 }
 
 class _PlantSpec {
@@ -147,10 +156,8 @@ class _PlantSpec {
   final double swayAmp;
   final double swayFreq;
   final double phase;
-  final bool hasLeaves;
   final Color bottomColor;
   final Color topColor;
-  final double strokeWidth;
 
   const _PlantSpec({
     required this.xRatio,
@@ -158,10 +165,8 @@ class _PlantSpec {
     required this.swayAmp,
     required this.swayFreq,
     required this.phase,
-    required this.hasLeaves,
     required this.bottomColor,
     required this.topColor,
-    required this.strokeWidth,
   });
 }
 
@@ -189,72 +194,49 @@ class _AquariumFaceState extends State<AquariumFace>
     _FishKind.tiny,
   ];
 
-  static const List<_PlantSpec> _plants = [
+  static const List<(Color, Color)> _plantPalettes = [
+    (Color(0xFF0A3F3A), Color(0xFF30D158)), // 深青 -> 薄荷绿
+    (Color(0xFF0B463F), Color(0xFF64D2FF)), // 深海 -> 冰川蓝
+    (Color(0xFF0A3F3A), Color(0xFF34D399)), // 深青 -> 翡翠绿
+    (Color(0xFF0B463F), Color(0xFF5CE1E6)), // 深海 -> 赛博青
+  ];
+
+  static const List<_PlantSpec> _compactPlants = [
     _PlantSpec(
-      xRatio: 0.08,
+      xRatio: 0.12,
       heightRatio: 0.25,
-      swayAmp: 0.013,
+      swayAmp: 0.012,
       swayFreq: 0.85,
       phase: 0.2,
-      hasLeaves: false,
       bottomColor: Color(0xFF0A3F3A),
       topColor: Color(0xFF30D158),
-      strokeWidth: 2.2,
     ),
     _PlantSpec(
-      xRatio: 0.24,
+      xRatio: 0.36,
       heightRatio: 0.16,
       swayAmp: 0.010,
       swayFreq: 0.96,
       phase: 1.9,
-      hasLeaves: false,
       bottomColor: Color(0xFF0B463F),
       topColor: Color(0xFF64D2FF),
-      strokeWidth: 1.8,
     ),
     _PlantSpec(
-      xRatio: 0.41,
-      heightRatio: 0.14,
-      swayAmp: 0.009,
-      swayFreq: 0.82,
-      phase: 0.9,
-      hasLeaves: false,
-      bottomColor: Color(0xFF093B36),
-      topColor: Color(0xFF30D158),
-      strokeWidth: 1.7,
-    ),
-    _PlantSpec(
-      xRatio: 0.58,
+      xRatio: 0.64,
       heightRatio: 0.19,
       swayAmp: 0.011,
-      swayFreq: 0.94,
+      swayFreq: 0.92,
       phase: 3.4,
-      hasLeaves: false,
       bottomColor: Color(0xFF0A3F3A),
       topColor: Color(0xFF34D399),
-      strokeWidth: 2.0,
     ),
     _PlantSpec(
-      xRatio: 0.76,
-      heightRatio: 0.15,
-      swayAmp: 0.010,
-      swayFreq: 1.06,
-      phase: 4.5,
-      hasLeaves: false,
-      bottomColor: Color(0xFF0B463F),
-      topColor: Color(0xFF5CE1E6),
-      strokeWidth: 1.7,
-    ),
-    _PlantSpec(
-      xRatio: 0.91,
+      xRatio: 0.88,
       heightRatio: 0.24,
-      swayAmp: 0.013,
+      swayAmp: 0.012,
       swayFreq: 0.80,
       phase: 2.1,
-      hasLeaves: false,
-      bottomColor: Color(0xFF0A3F3A),
-      topColor: Color(0xFF30D158),
-      strokeWidth: 2.2,
+      bottomColor: Color(0xFF0B463F),
+      topColor: Color(0xFF5CE1E6),
     ),
   ];
 
@@ -263,6 +245,7 @@ class _AquariumFaceState extends State<AquariumFace>
   late final AnimationController _controller;
 
   final List<_FishEntity> _fishes = [];
+  final List<_PlantSpec> _plants = [];
   final List<_Bubble> _bubbles = [];
   final List<_FoodPellet> _foods = [];
   final List<_BurstParticle> _particles = [];
@@ -274,9 +257,12 @@ class _AquariumFaceState extends State<AquariumFace>
   double get _time => _timeNotifier.value;
   set _time(double v) => _timeNotifier.value = v;
 
+  double get _fishMinY => widget.config.aquariumShowClock ? 0.28 : 0.14;
+
   @override
   void initState() {
     super.initState();
+    _initPlants();
     _initFishes(widget.config.aquariumFishCount);
     _controller = AnimationController(
       vsync: this,
@@ -302,6 +288,44 @@ class _AquariumFaceState extends State<AquariumFace>
     } else if (!shouldRun && _controller.isAnimating) {
       _controller.stop();
     }
+  }
+
+  void _initPlants() {
+    _plants.clear();
+    if (widget.isCompact) {
+      _plants.addAll(_compactPlants);
+      return;
+    }
+
+    // 随机生成 5~8 株错落水草，强制保持最小安全间距避免靠拢形成 () / )(
+    final count = 5 + _rng.nextInt(4);
+    final chosenX = <double>[];
+    for (int i = 0; i < count; i++) {
+      double? candidate;
+      for (int attempt = 0; attempt < 40; attempt++) {
+        final x = 0.06 + _rng.nextDouble() * 0.88;
+        if (chosenX.every((other) => (other - x).abs() >= 0.095)) {
+          candidate = x;
+          break;
+        }
+      }
+      if (candidate == null) continue;
+      chosenX.add(candidate);
+      final pal = _plantPalettes[_rng.nextInt(_plantPalettes.length)];
+      final height = 0.11 + _rng.nextDouble() * 0.18;
+      _plants.add(
+        _PlantSpec(
+          xRatio: candidate,
+          heightRatio: height,
+          swayAmp: 0.008 + height * 0.025,
+          swayFreq: 0.72 + _rng.nextDouble() * 0.42,
+          phase: _rng.nextDouble() * math.pi * 2,
+          bottomColor: pal.$1,
+          topColor: pal.$2,
+        ),
+      );
+    }
+    _plants.sort((a, b) => a.xRatio.compareTo(b.xRatio));
   }
 
   void _initFishes(int count) {
@@ -381,10 +405,15 @@ class _AquariumFaceState extends State<AquariumFace>
       return;
     }
 
+    final shuffledColors = List<Color>.from(_fishPalette)..shuffle(_rng);
+    final shuffledKinds = List<_FishKind>.from(_fishKinds)..shuffle(_rng);
+    final minY = _fishMinY;
+    final ySpan = (0.78 - minY).clamp(0.20, 0.70);
+
     for (int i = 0; i < safeCount; i++) {
-      final kind = _fishKinds[i % _fishKinds.length];
-      final color = _fishPalette[i % _fishPalette.length];
-      final goingRight = i.isEven;
+      final kind = shuffledKinds[i % shuffledKinds.length];
+      final color = shuffledColors[i % shuffledColors.length];
+      final goingRight = _rng.nextBool();
       final baseSpeed = switch (kind) {
         _FishKind.needle => 0.048,
         _FishKind.tiny => 0.042,
@@ -393,20 +422,23 @@ class _AquariumFaceState extends State<AquariumFace>
         _FishKind.puffer => 0.025,
       };
       final vx = goingRight ? baseSpeed : -baseSpeed;
-      // 初始纵向分层错开，减少开局重合
-      final yBand = 0.28 + ((i % 4) / 3.0) * 0.44 + (_rng.nextDouble() - 0.5) * 0.05;
+      // 初始纵向分层错开，避开顶部时钟并减少开局重合
+      final yBand = minY +
+          ((i % 4) / 3.0) * ySpan +
+          (_rng.nextDouble() - 0.5) * 0.05;
       _fishes.add(
         _FishEntity(
           kind: kind,
           color: color,
           x: 0.14 + (i / safeCount) * 0.72,
-          y: yBand.clamp(0.24, 0.78),
+          y: yBand.clamp(minY, 0.78),
           vx: vx,
           vy: (_rng.nextDouble() - 0.5) * 0.008,
           baseSpeed: baseSpeed,
           phase: _rng.nextDouble() * math.pi * 2,
           bubbleCooldown: 1.8 + _rng.nextDouble() * 3.2,
           wanderTimer: 2.8 + _rng.nextDouble() * 3.8,
+          scale: 0.88 + _rng.nextDouble() * 0.20,
           targetVx: vx,
           targetVy: 0.0,
         ),
@@ -414,12 +446,52 @@ class _AquariumFaceState extends State<AquariumFace>
     }
   }
 
-  /// 点击屏幕洒下鱼食并激起涟漪
-  void _dropFoodAt(Offset localPos, Size size) {
+  /// 点击交互：点中某条鱼时逗鱼受惊轻窜吐泡；点击空水域时洒下鱼食并激起涟漪
+  void _handleTapAt(Offset localPos, Size size) {
     if (widget.isCompact || size.width <= 0 || size.height <= 0) return;
     final nx = (localPos.dx / size.width).clamp(0.05, 0.95);
-    final ny = (localPos.dy / size.height).clamp(0.10, 0.85);
+    final ny = (localPos.dy / size.height).clamp(0.08, 0.86);
 
+    // 优先判断是否精准点中某条鱼（逗鱼互动）
+    for (final fish in _fishes) {
+      if (fish.respawnTimer > 0 || fish.swellWarnTimer > 0) continue;
+      final hitRx = 0.068 * fish.scale;
+      final hitRy = 0.072 * fish.scale;
+      final dx = (nx - fish.x) / hitRx;
+      final dy = (ny - fish.y) / hitRy;
+      if (dx * dx + dy * dy <= 1.0) {
+        final fleeRight = nx <= fish.x;
+        final dashSpeed = fish.baseSpeed * 2.6;
+        fish.targetVx = fleeRight ? dashSpeed : -dashSpeed;
+        fish.vx = fish.targetVx;
+        fish.facingRight = fleeRight;
+        fish.targetVy = (fish.y >= ny ? 1.0 : -1.0) * 0.035;
+        fish.vy = fish.targetVy;
+        fish.swallowPop = 0.85;
+        fish.wanderTimer = 1.6;
+        _ripples.add(
+          _Ripple(x: fish.x, y: fish.y, color: fish.color, maxRadius: 34.0),
+        );
+        for (int b = 0; b < 3; b++) {
+          _bubbles.add(
+            _Bubble(
+              x: fish.x + (fleeRight ? 0.032 : -0.032) * fish.scale,
+              y: fish.y - (0.02 + b * 0.022),
+              vy: 0.062 + b * 0.012,
+              swayPhase: _rng.nextDouble() * math.pi * 2,
+              maxLife: 2.0 + _rng.nextDouble() * 0.9,
+              glyph: b == 0 ? 'O' : (b == 1 ? 'o' : '°'),
+              color: fish.color,
+              size: 9.5 - b * 1.2,
+            ),
+          );
+        }
+        _timeNotifier.value += 0.0001;
+        return;
+      }
+    }
+
+    // 点在空白水域：洒下鱼食
     _ripples.add(_Ripple(x: nx, y: ny));
     const glyphs = ['•', '*', '+', '·'];
     final count = 3 + _rng.nextInt(3);
@@ -444,6 +516,16 @@ class _AquariumFaceState extends State<AquariumFace>
   }
 
   void _spawnExplosion(_FishEntity fish) {
+    // 爆炸瞬间激起一圈较大的同色发光冲击环
+    _ripples.add(
+      _Ripple(
+        x: fish.x,
+        y: fish.y,
+        color: fish.color,
+        maxRadius: 72.0,
+        maxLife: 0.75,
+      ),
+    );
     const shards = ['>', '<', '(', ')', 'o', '*', '·', '~'];
     for (int i = 0; i < 16; i++) {
       final ang = (i / 16) * math.pi * 2 + (_rng.nextDouble() - 0.5) * 0.35;
@@ -488,17 +570,22 @@ class _AquariumFaceState extends State<AquariumFace>
     _lastTick = now;
     _time += dt;
 
-    // 1. 更新鱼食
+    // 1. 更新鱼食（落到屏幕底部后快速淡出消失）
     for (int i = _foods.length - 1; i >= 0; i--) {
       final f = _foods[i];
-      f.life += dt;
-      f.y += f.vy * dt;
-      f.x += math.sin(_time * 2.4 + f.swayPhase) * 0.008 * dt;
-      if (f.y > 0.92 || f.life > 14.0) {
+      if (f.y >= 0.97) {
+        f.life += dt * 4.5;
+      } else {
+        f.life += dt;
+        f.y = math.min(0.97, f.y + f.vy * dt);
+        f.x += math.sin(_time * 2.4 + f.swayPhase) * 0.008 * dt;
+      }
+      if (f.life > 11.0) {
         _foods.removeAt(i);
       }
     }
 
+    final minY = _fishMinY;
     // 2. 更新鱼群状态机（巡游 -> 追食 -> 成长 -> 濒爆 -> 爆炸 -> 同色重生）
     for (int i = 0; i < _fishes.length; i++) {
       final fish = _fishes[i];
@@ -513,12 +600,13 @@ class _AquariumFaceState extends State<AquariumFace>
         if (fish.respawnTimer <= 0) {
           final fromLeft = _rng.nextBool();
           fish.x = fromLeft ? -0.12 : 1.12;
-          fish.y = 0.28 + _rng.nextDouble() * 0.48;
+          fish.y = minY + _rng.nextDouble() * (0.78 - minY);
           fish.vx = fromLeft ? fish.baseSpeed : -fish.baseSpeed;
           fish.vy = 0.0;
+          fish.facingRight = fromLeft;
           fish.targetVx = fish.vx;
           fish.targetVy = 0.0;
-          fish.scale = 1.0;
+          fish.scale = 0.90 + _rng.nextDouble() * 0.15;
           fish.swellWarnTimer = 0.0;
           fish.wanderTimer = 2.6 + _rng.nextDouble() * 3.0;
         }
@@ -595,7 +683,7 @@ class _AquariumFaceState extends State<AquariumFace>
         } else if (fish.x > 0.91 && fish.targetVx > 0) {
           fish.targetVx = -fish.baseSpeed;
         }
-        if (fish.y < 0.25 && fish.targetVy < 0) {
+        if (fish.y < minY + 0.03 && fish.targetVy < 0) {
           fish.targetVy = 0.015;
         } else if (fish.y > 0.78 && fish.targetVy > 0) {
           fish.targetVy = -0.015;
@@ -624,12 +712,17 @@ class _AquariumFaceState extends State<AquariumFace>
         }
       }
 
-      // 平滑速度插值与位移
+      // 平滑速度插值与位移（带朝向迟滞阈值，防止原地左右抽搐翻面）
       final blend = (dt * 2.6).clamp(0.0, 1.0);
       fish.vx += (fish.targetVx + sepX - fish.vx) * blend;
       fish.vy += (fish.targetVy + sepY - fish.vy) * blend;
+      if (fish.vx > 0.008) {
+        fish.facingRight = true;
+      } else if (fish.vx < -0.008) {
+        fish.facingRight = false;
+      }
       fish.x += fish.vx * dt;
-      fish.y = (fish.y + fish.vy * dt).clamp(0.20, 0.84);
+      fish.y = (fish.y + fish.vy * dt).clamp(minY, 0.84);
 
       // 自动单个吐泡泡（不再出现横着的 8 / oo）
       fish.bubbleCooldown -= dt;
@@ -640,7 +733,7 @@ class _AquariumFaceState extends State<AquariumFace>
         final size = glyph == '°' ? 7.5 : (glyph == 'o' ? 8.5 : 10.5);
         _bubbles.add(
           _Bubble(
-            x: fish.x + (fish.vx >= 0 ? 0.036 : -0.036) * fish.scale,
+            x: fish.x + (fish.facingRight ? 0.036 : -0.036) * fish.scale,
             y: fish.y - 0.028 * fish.scale,
             vy: 0.052 + _rng.nextDouble() * 0.035,
             swayPhase: _rng.nextDouble() * math.pi * 2,
@@ -743,6 +836,7 @@ class _AquariumFaceState extends State<AquariumFace>
                     particles: _particles,
                     ripples: _ripples,
                     plants: _plants,
+                    accentColor: widget.effectiveColor,
                     isNightRed: isNightRed,
                     isCompact: widget.isCompact,
                     userScale: widget.config.scale,
@@ -806,7 +900,7 @@ class _AquariumFaceState extends State<AquariumFace>
 
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTapDown: (details) => _dropFoodAt(details.localPosition, size),
+          onTapDown: (details) => _handleTapAt(details.localPosition, size),
           child: content,
         );
       },
@@ -822,6 +916,7 @@ class _AquariumPainter extends CustomPainter {
   final List<_BurstParticle> particles;
   final List<_Ripple> ripples;
   final List<_PlantSpec> plants;
+  final Color accentColor;
   final bool isNightRed;
   final bool isCompact;
   final double userScale;
@@ -837,6 +932,7 @@ class _AquariumPainter extends CustomPainter {
     required this.particles,
     required this.ripples,
     required this.plants,
+    required this.accentColor,
     required this.isNightRed,
     required this.isCompact,
     required this.userScale,
@@ -851,32 +947,30 @@ class _AquariumPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (size.width <= 0 || size.height <= 0) return;
 
-    // 1. 极微弱水底氛围渐变与底部荧光弧光
-    _drawWaterFloor(canvas, size);
-
-    // 2. 连续平滑的发光贝塞尔曲线水草
+    // 1. 发光字符水草
     _drawPlants(canvas, size);
 
-    // 3. 点击涟漪
+    // 3. 点击涟漪与爆炸冲击环
     for (final r in ripples) {
       final p = (r.life / r.maxLife).clamp(0.0, 1.0);
-      final radius = (1.0 - math.pow(1.0 - p, 2)) * 42.0;
-      final alpha = (1.0 - p) * 0.55;
-      final color = _tint(const Color(0xFF64D2FF)).withValues(alpha: alpha);
+      final radius = (1.0 - math.pow(1.0 - p, 2)) * r.maxRadius;
+      final alpha = (1.0 - p) * 0.58;
+      final baseColor = r.color ?? accentColor;
+      final color = _tint(baseColor).withValues(alpha: alpha);
       canvas.drawCircle(
         Offset(r.x * size.width, r.y * size.height),
         radius,
         Paint()
           ..color = color
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.4,
+          ..strokeWidth = r.maxRadius > 50 ? 2.0 : 1.4,
       );
     }
 
     // 4. 鱼食
     for (final f in foods) {
       final pos = Offset(f.x * size.width, f.y * size.height);
-      final alpha = f.life > 12.0 ? (14.0 - f.life) / 2.0 : 1.0;
+      final alpha = f.life > 9.0 ? (11.0 - f.life) / 2.0 : 1.0;
       final c = _tint(const Color(0xFFFFD60A))
           .withValues(alpha: alpha.clamp(0.0, 1.0));
       _drawGlowingText(
@@ -927,53 +1021,6 @@ class _AquariumPainter extends CustomPainter {
         blur: 8,
       );
       canvas.restore();
-    }
-  }
-
-  void _drawWaterFloor(Canvas canvas, Size size) {
-    final floorHeight = size.height * 0.24;
-    final floorColor =
-        isNightRed ? const Color(0xFF4A0A08) : const Color(0xFF0A2E30);
-    final rect = Rect.fromLTWH(0, size.height - floorHeight, size.width, floorHeight);
-    canvas.drawRect(
-      rect,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            Colors.transparent,
-            floorColor.withValues(alpha: 0.42),
-          ],
-        ).createShader(rect),
-    );
-
-    // 底部极细的连续荧光水底弧线
-    final linePaint = Paint()
-      ..color = _tint(const Color(0xFF30D158)).withValues(alpha: 0.22)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.2;
-    final path = Path()..moveTo(0, size.height - 2);
-    path.quadraticBezierTo(
-      size.width * 0.5,
-      size.height - (isCompact ? 4 : 8),
-      size.width,
-      size.height - 2,
-    );
-    canvas.drawPath(path, linePaint);
-
-    // 少量极微弱浮游光点（非紧凑模式）
-    if (!isCompact) {
-      final dotPaint = Paint();
-      for (int i = 0; i < 8; i++) {
-        final px = ((i * 0.137 + math.sin(time * 0.25 + i) * 0.02) % 1.0) *
-            size.width;
-        final py = (0.35 + ((i * 0.21 + 1.0 - (time * 0.015) % 1.0) % 0.6)) *
-            size.height;
-        final a = 0.12 + 0.10 * math.sin(time * 1.4 + i * 1.3);
-        dotPaint.color = _tint(const Color(0xFF64D2FF)).withValues(alpha: a);
-        canvas.drawCircle(Offset(px, py), 1.3, dotPaint);
-      }
     }
   }
 
@@ -1039,7 +1086,7 @@ class _AquariumPainter extends CustomPainter {
 
     final cx = fish.x * size.width + warnJitter.dx;
     final cy = fish.y * size.height + warnJitter.dy;
-    final facingRight = fish.vx >= 0;
+    final facingRight = fish.facingRight;
 
     final glyphs = switch (fish.kind) {
       _FishKind.classicBone => ['>', '<', '(', '(', '(', 'o', '>'],
@@ -1159,7 +1206,8 @@ class _AquariumPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _AquariumPainter oldDelegate) {
-    return oldDelegate.isNightRed != isNightRed ||
+    return oldDelegate.accentColor != accentColor ||
+        oldDelegate.isNightRed != isNightRed ||
         oldDelegate.isCompact != isCompact ||
         oldDelegate.userScale != userScale;
   }
