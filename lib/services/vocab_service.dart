@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:isolate';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/vocab_word.dart';
@@ -19,10 +20,12 @@ class VocabService {
       try {
         final raw =
             await rootBundle.loadString('assets/vocab/high_freq_words.json');
-        final list = jsonDecode(raw) as List<dynamic>;
-        _cachedBuiltIn = list
-            .map((e) => VocabWord.fromJson(e as Map<String, dynamic>))
-            .toList();
+        _cachedBuiltIn = await Isolate.run(() {
+          final list = jsonDecode(raw) as List<dynamic>;
+          return list
+              .map((e) => VocabWord.fromJson(e as Map<String, dynamic>))
+              .toList();
+        });
       } catch (_) {
         _cachedBuiltIn = const [];
       }
@@ -125,7 +128,8 @@ class VocabService {
     if (book == VocabBook.starred) {
       filtered = all.where((w) => starred.contains(w.word));
     } else if (book == VocabBook.all) {
-      filtered = all;
+      final seen = <String>{};
+      filtered = all.where((w) => seen.add(w.word.toLowerCase()));
     } else {
       filtered = all.where((w) => w.book == book.name);
     }

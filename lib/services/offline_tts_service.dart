@@ -8,9 +8,9 @@ import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 import '../utils/asset_extractor.dart';
 
 /// 中英双专精端侧离线语音合成服务（基于 sherpa_onnx + 独立后台 Worker Isolate）
-/// - 中文（AI助手）：matcha-icefall-zh-baker + vocos-22khz-univ 温润女声
-/// - 英文（单词卡）：vits-ljs 纯正美式女声
-/// - 模型加载与语音合成全部在后台 Isolate 执行，不阻塞 Flutter UI 动画
+/// - 中文（AI助手）：matcha-icefall-zh-baker（INT8 量化）+ vocos-22khz-univ 温润女声
+/// - 英文（单词卡）：vits-ljs（INT8 量化）纯正美式女声
+/// - 支持后台预合成与 LRU PCM 缓存，点击朗读命中缓存时 0 延迟秒出声
 /// - 中英文模型互斥驻留，避免双大模型同时占用 Native 堆导致 OOM
 class OfflineTtsService {
   OfflineTtsService._();
@@ -18,14 +18,28 @@ class OfflineTtsService {
 
   static const MethodChannel _channel =
       MethodChannel('com.stilltime.stilltime/standby_control');
+  static const int _maxCacheEntries = 24;
 
   Isolate? _workerIsolate;
   SendPort? _workerSendPort;
   ReceivePort? _mainReceivePort;
   Future<SendPort>? _startingWorker;
   final Map<int, Completer<Map<String, dynamic>>> _pendingRequests = {};
+  final Map<String, ({Uint8List pcm, int sampleRate})> _pcmCache = {};
+  final Map<String, Future<({Uint8List pcm, int sampleRate})?>> _inFlightSynth =
+      {};
   int _nextReqId = 0;
   int _playGeneration = 0;
+
+  String _cacheKey(String text, bool isZh) => '${isZh ? 'zh' : 'en'}|$text';
+
+  /// 后台静默预合成并缓存音频（例如单词卡切换时预先合成当前单词与例句，点击即秒响）
+  Future<void> prefetch(String text, {String lang = 'en-US'}) async {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) return;
+    final isZh = lang.toLowerCase().startsWith('zh');
+    await _synthesizeOrCached(trimmed, isZh: isZh);
+  }
 
   /// 尝试使用端侧离线模型朗读；返回 true 表示已完成离线播放（或被主动打断），
   /// 返回 false 表示端侧不可用需由调用方回退至系统 TTS
@@ -38,12 +52,58 @@ class OfflineTtsService {
 
     try {
       final isZh = lang.toLowerCase().startsWith('zh');
+      final synthesized = await _synthesizeOrCached(trimmed, isZh: isZh);
+      if (gen != _playGeneration) return true;
+      if (synthesized == null || synthesized.pcm.isEmpty) return false;
+
+      await _channel.invokeMethod<void>('playPcmAudio', {
+        'pcm': synthesized.pcm,
+        'sampleRate': synthesized.sampleRate,
+      });
+      return true;
+    } catch (e) {
+      debugPrint('[OfflineTtsService] speak failed ($lang): $e');
+      return false;
+    }
+  }
+
+  Future<({Uint8List pcm, int sampleRate})?> _synthesizeOrCached(
+    String trimmed, {
+    required bool isZh,
+  }) async {
+    final key = _cacheKey(trimmed, isZh);
+    final cached = _pcmCache.remove(key);
+    if (cached != null) {
+      // 刷新 LRU 顺序
+      _pcmCache[key] = cached;
+      return cached;
+    }
+
+    final existing = _inFlightSynth[key];
+    if (existing != null) {
+      return existing;
+    }
+
+    final future = _runSynthTask(trimmed, isZh: isZh, key: key);
+    _inFlightSynth[key] = future;
+    try {
+      return await future;
+    } finally {
+      if (identical(_inFlightSynth[key], future)) {
+        _inFlightSynth.remove(key);
+      }
+    }
+  }
+
+  Future<({Uint8List pcm, int sampleRate})?> _runSynthTask(
+    String trimmed, {
+    required bool isZh,
+    required String key,
+  }) async {
+    try {
       final modelPaths =
           isZh ? await _prepareZhModelPaths() : await _prepareEnModelPaths();
-      if (gen != _playGeneration) return true;
-
       final sendPort = await _ensureWorker();
-      if (gen != _playGeneration) return true;
 
       final reqId = ++_nextReqId;
       final completer = Completer<Map<String, dynamic>>();
@@ -54,33 +114,32 @@ class OfflineTtsService {
         'id': reqId,
         'isZh': isZh,
         'text': trimmed,
-        'speed': isZh ? 1.0 : 0.94,
+        'speed': isZh ? 1.0 : 0.96,
         'paths': modelPaths,
       });
 
       final res = await completer.future;
-      if (gen != _playGeneration) return true;
-
       if (res['ok'] != true) {
         debugPrint('[OfflineTtsService] worker synth failed: ${res['error']}');
-        return false;
+        return null;
       }
 
       final transferable = res['pcm'] as TransferableTypedData?;
       final sampleRate = res['sampleRate'] as int? ?? 0;
-      if (transferable == null || sampleRate <= 0) return false;
+      if (transferable == null || sampleRate <= 0) return null;
 
       final pcmBytes = transferable.materialize().asUint8List();
-      if (pcmBytes.isEmpty || gen != _playGeneration) return true;
+      if (pcmBytes.isEmpty) return null;
 
-      await _channel.invokeMethod<void>('playPcmAudio', {
-        'pcm': pcmBytes,
-        'sampleRate': sampleRate,
-      });
-      return true;
+      final entry = (pcm: pcmBytes, sampleRate: sampleRate);
+      _pcmCache[key] = entry;
+      while (_pcmCache.length > _maxCacheEntries) {
+        _pcmCache.remove(_pcmCache.keys.first);
+      }
+      return entry;
     } catch (e) {
-      debugPrint('[OfflineTtsService] speak failed ($lang): $e');
-      return false;
+      debugPrint('[OfflineTtsService] synth task failed: $e');
+      return null;
     }
   }
 
@@ -109,6 +168,8 @@ class OfflineTtsService {
       }
     }
     _pendingRequests.clear();
+    _pcmCache.clear();
+    _inFlightSynth.clear();
 
     _mainReceivePort?.close();
     _mainReceivePort = null;
@@ -163,8 +224,11 @@ class OfflineTtsService {
 
   Future<Map<String, String>> _prepareZhModelPaths() async {
     final dir = await getApplicationSupportDirectory();
-    AssetExtractor.removeLegacyDirs(dir.path, const ['tts_zh_matcha']);
-    final zhDir = Directory('${dir.path}/tts_zh_matcha_q1');
+    AssetExtractor.removeLegacyDirs(
+      dir.path,
+      const ['tts_zh_matcha', 'tts_zh_matcha_q1'],
+    );
+    final zhDir = Directory('${dir.path}/tts_zh_matcha_q2');
     if (!zhDir.existsSync()) {
       zhDir.createSync(recursive: true);
     }
@@ -209,8 +273,16 @@ class OfflineTtsService {
 
   Future<Map<String, String>> _prepareEnModelPaths() async {
     final dir = await getApplicationSupportDirectory();
-    AssetExtractor.removeLegacyDirs(dir.path, const ['tts_en_ljs', 'tts_en_melo']);
-    final enDir = Directory('${dir.path}/tts_en_ljs_q1');
+    AssetExtractor.removeLegacyDirs(
+      dir.path,
+      const [
+        'tts_en_ljs',
+        'tts_en_ljs_q1',
+        'tts_en_melo',
+        'tts_en_piper_lessac_int8',
+      ],
+    );
+    final enDir = Directory('${dir.path}/tts_en_ljs_q2');
     if (!enDir.existsSync()) {
       enDir.createSync(recursive: true);
     }
@@ -298,7 +370,7 @@ void _ttsWorkerMain(SendPort mainPort) {
                   lexicon: paths['lexicon']!,
                   tokens: paths['tokens']!,
                 ),
-                numThreads: 2,
+                numThreads: 4,
                 provider: 'cpu',
               ),
               ruleFsts: paths['ruleFsts']!,
@@ -312,7 +384,7 @@ void _ttsWorkerMain(SendPort mainPort) {
                   lexicon: paths['lexicon']!,
                   tokens: paths['tokens']!,
                 ),
-                numThreads: 2,
+                numThreads: 4,
                 provider: 'cpu',
               ),
             );

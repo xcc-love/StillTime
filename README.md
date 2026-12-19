@@ -129,6 +129,7 @@ flutter build appbundle --release
    - https://github.com/k2-fsa/sherpa-onnx/releases/download/vocoder-models/vocos-22khz-univ.onnx
 4. **英文专精美式女声（英语单词卡 TTS）**：
    - https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-ljs.tar.bz2
+   - （建议对 `vits-ljs.onnx` 和 `model-steps-3.onnx` 使用 `onnxruntime.quantization.quantize_dynamic(..., weight_type=QuantType.QUInt8)` 做 INT8 量化后再 gzip，可减少约 110 MB 体积）
 
 ### 2. 解压、压缩为 `.onnx.gz` 并放入对应目录
 
@@ -141,7 +142,7 @@ flutter build appbundle --release
 | `sherpa-onnx-streaming-zipformer-zh-int8-2025-06-30/joiner.int8.onnx` | `assets/asr/joiner.int8.onnx.gz` |
 | `matcha-icefall-zh-baker/model-steps-3.onnx` | `assets/tts_zh/model-steps-3.onnx.gz` |
 | `vocos-22khz-univ.onnx` | `assets/tts_zh/vocos-22khz-univ.onnx.gz` |
-| `vits-ljs/vits-ljs.onnx`（或 `vits-ljs.int8.onnx`） | `assets/tts_en/vits-ljs.int8.onnx.gz` |
+| `vits-ljs/vits-ljs.onnx`（推荐 INT8 量化后） | `assets/tts_en/vits-ljs.int8.onnx.gz` |
 
 **Git Bash 一键解压并引入示例**（假设 4 个文件在 `~/Downloads`，在项目根目录执行）：
 

@@ -93,7 +93,23 @@ class _VocabFaceState extends State<VocabFace> {
       _index = 0;
       _loading = false;
     });
+    _prefetchCurrentCard();
     _restartAutoTimer();
+  }
+
+  /// 后台静默预合成当前卡片的单词与例句音频，使点击朗读秒出声
+  void _prefetchCurrentCard() {
+    if (!widget.interactive || widget.isCompact || _deck.isEmpty) return;
+    final current = _deck[_index % _deck.length];
+    unawaited(
+      TtsService.prefetch(current.word, lang: 'en-US').then((_) {
+        if (mounted &&
+            widget.config.vocabShowExample &&
+            current.example.trim().isNotEmpty) {
+          return TtsService.prefetch(current.example, lang: 'en-US');
+        }
+      }),
+    );
   }
 
   /// 重新开启自动切换倒计时（仅在开启动画预览或全屏待机时启用）
@@ -115,6 +131,7 @@ class _VocabFaceState extends State<VocabFace> {
     setState(() {
       _index = (_index - 1 + _deck.length) % _deck.length;
     });
+    _prefetchCurrentCard();
     _restartAutoTimer();
   }
 
@@ -123,6 +140,7 @@ class _VocabFaceState extends State<VocabFace> {
     setState(() {
       _index = (_index + 1) % _deck.length;
     });
+    _prefetchCurrentCard();
     _restartAutoTimer();
   }
 
