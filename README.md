@@ -117,9 +117,39 @@ flutter build appbundle --release
 
 由于端侧高精度语音模型体积超过 GitHub 单文件 `100 MB` 限制，`assets/asr/`、`assets/tts_zh/`、`assets/tts_en/` 下的 `.onnx` / `.onnx.gz` 大模型文件已加入 `.gitignore`（词表 `tokens.txt`、`lexicon.txt`、`*.fst` 及轻量唤醒词模型 `assets/kws/` 已随仓库自带）。
 
-克隆仓库后，按以下步骤下载并引入模型即可编译运行：
+克隆仓库后，推荐直接使用项目内置的一键脚本自动完成**下载、INT8 量化、压缩与目录引入**：
 
-### 1. GitHub 官方模型下载地址
+### 1. 一键安装脚本（推荐）
+
+支持 **macOS / Linux / Windows Git Bash**（需已安装 `curl`、`tar`、`gzip` 及 Python 3，缺少 `onnx`/`onnxruntime` 时脚本会自动安装）：
+
+```bash
+# 在项目根目录执行
+./scripts/setup_models.sh
+```
+
+常用参数与环境变量：
+- **国内网络加速下载**：`GH_PROXY=https://gh-proxy.org/ ./scripts/setup_models.sh`
+- **复用已手动下载的压缩包**：默认自动复用 `~/Downloads` 下的模型包，也可通过 `DOWNLOAD_DIR=/你的目录 ./scripts/setup_models.sh` 指定目录
+- **强制重新下载并量化**：`./scripts/setup_models.sh --force`
+- **无 Python 环境时跳过量化**（直接压缩原版 FP32）：`./scripts/setup_models.sh --no-quant`
+
+脚本会自动完成以下处理：
+1. 下载中文流式 ASR（已官方 INT8）、中文 TTS 声学模型（Matcha）、中文 TTS 声码器（Vocos）、英文 TTS（vits-ljs）；
+2. 对 `model-steps-3.onnx` 和 `vits-ljs.onnx` 执行 **INT8 动态量化**（保持声码器 `vocos-22khz-univ.onnx` 为 FP32 以保障音质，合计减少约 `112 MB` 体积）；
+3. 自动 `gzip -9` 压缩并放置到 `assets/asr/`、`assets/tts_zh/`、`assets/tts_en/`，已存在的文件会自动跳过。
+
+脚本执行完成后，直接运行项目即可：
+
+```bash
+flutter pub get && flutter run
+```
+
+---
+
+### 2. 手动下载与引入（备选）
+
+如果希望手动操作，以下为 GitHub 官方模型下载地址：
 
 1. **流式高精度中文语音识别（STT）**：
    - https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-streaming-zipformer-zh-int8-2025-06-30.tar.bz2
@@ -129,11 +159,8 @@ flutter build appbundle --release
    - https://github.com/k2-fsa/sherpa-onnx/releases/download/vocoder-models/vocos-22khz-univ.onnx
 4. **英文专精美式女声（英语单词卡 TTS）**：
    - https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-ljs.tar.bz2
-   - （建议对 `vits-ljs.onnx` 和 `model-steps-3.onnx` 使用 `onnxruntime.quantization.quantize_dynamic(..., weight_type=QuantType.QUInt8)` 做 INT8 量化后再 gzip，可减少约 110 MB 体积）
 
-### 2. 解压、压缩为 `.onnx.gz` 并放入对应目录
-
-项目为了减小 APK 安装包体积，`pubspec.yaml` 中统一引用了 gzip 压缩后的 `.onnx.gz` 文件（App 首次运行时会自动解压到应用私有目录）。将上面 4 个文件下载到同一目录（例如 `Downloads`）后，解压并按如下映射压缩放入项目根目录：
+将上述 4 个文件放到 `~/Downloads` 后，执行 `./scripts/setup_models.sh` 即可自动复用本地文件完成量化与引入；或手动解压、压缩为 `.onnx.gz` 并按如下映射放入项目目录：
 
 | 源模型文件 | 压缩后的目标路径（项目内） |
 | :--- | :--- |
