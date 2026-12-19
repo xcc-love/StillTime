@@ -17,7 +17,6 @@ import kotlin.math.abs
 import com.stilltime.stilltime.service.StandByMonitorService
 import com.stilltime.stilltime.utils.PcmAudioPlayer
 import com.stilltime.stilltime.utils.TtsManager
-import com.stilltime.stilltime.utils.VoiceRecognizerHelper
 import com.stilltime.stilltime.utils.WakeAudioRecorder
 import com.stilltime.stilltime.utils.WakeChimePlayer
 import io.flutter.embedding.android.FlutterActivity
@@ -53,8 +52,9 @@ class StandByActivity : FlutterActivity(), SensorEventListener {
     private var pendingActiveId: String? = null
     private var ttsManager: TtsManager? = null
     private var pcmPlayer: PcmAudioPlayer? = null
-    private var voiceHelper: VoiceRecognizerHelper? = null
     private var wakeRecorder: WakeAudioRecorder? = null
+    private var isResumedState = false
+    private var motionSensorEnabled = false
 
     private val closeAndBatteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -128,18 +128,18 @@ class StandByActivity : FlutterActivity(), SensorEventListener {
 
     override fun onResume() {
         super.onResume()
+        isResumedState = true
         StandByMonitorService.isStandByShowing = true
         lightSensor?.let {
             sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL)
         }
-        accelSensor?.let {
-            sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_UI)
-        }
+        syncAccelSensorRegistration()
         pushDeviceState()
     }
 
     override fun onPause() {
         super.onPause()
+        isResumedState = false
         pendingActiveId = null
         wakeRecorder?.stop()
         sensorManager?.unregisterListener(this)
@@ -147,6 +147,14 @@ class StandByActivity : FlutterActivity(), SensorEventListener {
             StandByMonitorService.notifyStandByClosed(this)
         } else {
             StandByMonitorService.isStandByShowing = false
+        }
+    }
+
+    private fun syncAccelSensorRegistration() {
+        val sensor = accelSensor ?: return
+        sensorManager?.unregisterListener(this, sensor)
+        if (isResumedState && motionSensorEnabled) {
+            sensorManager?.registerListener(this, sensor, SensorManager.SENSOR_DELAY_UI)
         }
     }
 
@@ -186,8 +194,6 @@ class StandByActivity : FlutterActivity(), SensorEventListener {
         eventSink = null
         wakeRecorder?.stop()
         wakeRecorder = null
-        voiceHelper?.destroy()
-        voiceHelper = null
         pcmPlayer?.stop()
         pcmPlayer = null
         ttsManager?.shutdown()
@@ -205,9 +211,6 @@ class StandByActivity : FlutterActivity(), SensorEventListener {
         }
         if (pcmPlayer == null) {
             pcmPlayer = PcmAudioPlayer()
-        }
-        if (voiceHelper == null) {
-            voiceHelper = VoiceRecognizerHelper(this)
         }
         if (wakeRecorder == null) {
             wakeRecorder = WakeAudioRecorder(this)
@@ -247,12 +250,9 @@ class StandByActivity : FlutterActivity(), SensorEventListener {
                         pcmPlayer?.stop()
                         result.success(null)
                     }
-                    "startVoiceListen" -> {
-                        voiceHelper?.startVoiceListen(result)
-                            ?: result.success(mapOf("status" to "unavailable"))
-                    }
-                    "cancelVoiceListen" -> {
-                        voiceHelper?.cancel()
+                    "setMotionSensorEnabled" -> {
+                        motionSensorEnabled = call.argument<Boolean>("enabled") ?: false
+                        syncAccelSensorRegistration()
                         result.success(null)
                     }
                     "startWakeAudioStream" -> {
@@ -284,15 +284,6 @@ class StandByActivity : FlutterActivity(), SensorEventListener {
                     eventSink = null
                 }
             })
-    }
-
-    override fun onRequestPermissionsResult(
-        requestCode: Int,
-        permissions: Array<out String>,
-        grantResults: IntArray
-    ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        voiceHelper?.onRequestPermissionsResult(requestCode, grantResults)
     }
 
     override fun onSensorChanged(event: SensorEvent?) {

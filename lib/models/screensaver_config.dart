@@ -172,7 +172,6 @@ class ScreensaverDefaults {
           showSeconds: false,
           showBattery: true,
           nightRedMode: false,
-          burnInProtection: true,
           scale: 1.0,
         ),
         ScreensaverConfig(
@@ -187,7 +186,6 @@ class ScreensaverDefaults {
           showSeconds: true,
           showBattery: true,
           nightRedMode: false,
-          burnInProtection: true,
           scale: 1.0,
         ),
         ScreensaverConfig(
@@ -202,7 +200,6 @@ class ScreensaverDefaults {
           showSeconds: true,
           showBattery: true,
           nightRedMode: false,
-          burnInProtection: true,
           scale: 1.0,
         ),
         ScreensaverConfig(
@@ -217,7 +214,6 @@ class ScreensaverDefaults {
           showSeconds: false,
           showBattery: true,
           nightRedMode: false,
-          burnInProtection: true,
           scale: 1.0,
           vocabBook: VocabBook.all,
           vocabWordCount: 20,
@@ -240,7 +236,6 @@ class ScreensaverDefaults {
           showSeconds: false,
           showBattery: true,
           nightRedMode: false,
-          burnInProtection: true,
           scale: 1.0,
           sailboatAtmosphere: SailboatAtmosphere.auto,
           sailboatMotionEnabled: true,
@@ -257,7 +252,6 @@ class ScreensaverDefaults {
           showSeconds: false,
           showBattery: true,
           nightRedMode: false,
-          burnInProtection: true,
           scale: 1.0,
           aiPetSleepSchedule: true,
           aiWakeEnabled: true,
@@ -275,7 +269,6 @@ class ScreensaverDefaults {
           showSeconds: false,
           showBattery: true,
           nightRedMode: false,
-          burnInProtection: true,
           scale: 1.0,
           aquariumFishCount: 6,
           aquariumShowClock: true,
@@ -296,7 +289,6 @@ class ScreensaverConfig {
   final bool showSeconds;
   final bool showBattery;
   final bool nightRedMode;
-  final bool burnInProtection;
   final double scale;
 
   // 英语单词屏保专属设置
@@ -334,7 +326,6 @@ class ScreensaverConfig {
     required this.showSeconds,
     required this.showBattery,
     required this.nightRedMode,
-    required this.burnInProtection,
     required this.scale,
     this.vocabBook = VocabBook.all,
     this.vocabWordCount = 20,
@@ -395,7 +386,6 @@ class ScreensaverConfig {
     bool? showSeconds,
     bool? showBattery,
     bool? nightRedMode,
-    bool? burnInProtection,
     double? scale,
     VocabBook? vocabBook,
     int? vocabWordCount,
@@ -425,7 +415,6 @@ class ScreensaverConfig {
       showSeconds: showSeconds ?? this.showSeconds,
       showBattery: showBattery ?? this.showBattery,
       nightRedMode: nightRedMode ?? this.nightRedMode,
-      burnInProtection: burnInProtection ?? this.burnInProtection,
       scale: scale ?? this.scale,
       vocabBook: vocabBook ?? this.vocabBook,
       vocabWordCount: vocabWordCount ?? this.vocabWordCount,
@@ -458,7 +447,6 @@ class ScreensaverConfig {
         'showSeconds': showSeconds,
         'showBattery': showBattery,
         'nightRedMode': nightRedMode,
-        'burnInProtection': burnInProtection,
         'scale': scale,
         'vocabBook': vocabBook.name,
         'vocabWordCount': vocabWordCount,
@@ -500,7 +488,6 @@ class ScreensaverConfig {
       showSeconds: json['showSeconds'] as bool? ?? true,
       showBattery: json['showBattery'] as bool? ?? true,
       nightRedMode: json['nightRedMode'] as bool? ?? false,
-      burnInProtection: json['burnInProtection'] as bool? ?? true,
       scale: (json['scale'] as num?)?.toDouble() ?? 1.0,
       vocabBook: VocabBook.values.firstWhere(
         (e) => e.name == bookName,

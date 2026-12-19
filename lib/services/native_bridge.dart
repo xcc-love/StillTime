@@ -167,22 +167,12 @@ class NativeBridge {
     }
   }
 
-  /// 唤起原生语音识别（若处于锁屏状态会自动引导解锁后继续）
-  static Future<Map<String, dynamic>> startVoiceListen() async {
+  /// 按当前待机卡片需求启停原生加速度传感器（仅帆船/AI助手需要）
+  static Future<void> setMotionSensorEnabled(bool enabled) async {
     try {
-      final res =
-          await _channel.invokeMethod<Map<dynamic, dynamic>>('startVoiceListen');
-      if (res != null) {
-        return res.map((k, v) => MapEntry(k.toString(), v));
-      }
-    } catch (_) {}
-    return const {'status': 'error'};
-  }
-
-  /// 取消原生语音识别
-  static Future<void> cancelVoiceListen() async {
-    try {
-      await _channel.invokeMethod<void>('cancelVoiceListen');
+      await _channel.invokeMethod<void>('setMotionSensorEnabled', {
+        'enabled': enabled,
+      });
     } catch (_) {}
   }
 

@@ -481,8 +481,10 @@ class _AquariumFaceState extends State<AquariumFace>
 
   void _stepSimulation() {
     final now = DateTime.now();
-    final dt =
-        (now.difference(_lastTick).inMicroseconds / 1000000.0).clamp(0.008, 0.05);
+    final elapsedUs = now.difference(_lastTick).inMicroseconds;
+    // 待机鱼缸节流至 ~30fps，显著降低长时间显示的 CPU 占用与发热
+    if (elapsedUs < 30000) return;
+    final dt = (elapsedUs / 1000000.0).clamp(0.008, 0.05);
     _lastTick = now;
     _time += dt;
 
@@ -823,6 +825,7 @@ class _AquariumPainter extends CustomPainter {
   final bool isNightRed;
   final bool isCompact;
   final double userScale;
+  final Map<String, TextPainter> _glyphCache = <String, TextPainter>{};
 
   double get time => timeNotifier.value;
 
@@ -1119,25 +1122,34 @@ class _AquariumPainter extends CustomPainter {
     required double fontSize,
     required double blur,
   }) {
-    final painter = TextPainter(
-      text: TextSpan(
-        text: text,
-        style: TextStyle(
-          color: color,
-          fontSize: fontSize,
-          fontWeight: FontWeight.w600,
-          fontFamily: 'monospace',
-          height: 1.0,
-          shadows: [
-            Shadow(
-              color: color.withValues(alpha: 0.85),
-              blurRadius: blur,
-            ),
-          ],
+    final roundedSize = (fontSize * 2).round() / 2.0;
+    final key = '$text|${color.toARGB32()}|$roundedSize|${blur.round()}';
+    var painter = _glyphCache[key];
+    if (painter == null) {
+      if (_glyphCache.length >= 160) {
+        _glyphCache.clear();
+      }
+      painter = TextPainter(
+        text: TextSpan(
+          text: text,
+          style: TextStyle(
+            color: color,
+            fontSize: roundedSize,
+            fontWeight: FontWeight.w600,
+            fontFamily: 'monospace',
+            height: 1.0,
+            shadows: [
+              Shadow(
+                color: color.withValues(alpha: 0.85),
+                blurRadius: blur,
+              ),
+            ],
+          ),
         ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
+        textDirection: TextDirection.ltr,
+      )..layout();
+      _glyphCache[key] = painter;
+    }
 
     painter.paint(
       canvas,

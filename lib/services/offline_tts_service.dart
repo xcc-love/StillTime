@@ -1,14 +1,17 @@
+import 'dart:async';
 import 'dart:io';
+import 'dart:isolate';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:sherpa_onnx/sherpa_onnx.dart' as sherpa;
 import '../utils/asset_extractor.dart';
 
-/// 中英双专精端侧离线语音合成服务（基于 sherpa_onnx）
+/// 中英双专精端侧离线语音合成服务（基于 sherpa_onnx + 独立后台 Worker Isolate）
 /// - 中文（AI助手）：matcha-icefall-zh-baker + vocos-22khz-univ 温润女声
 /// - 英文（单词卡）：vits-ljs 纯正美式女声
-/// 首次按需懒加载模型，合成后交由原生 AudioTrack 播放，支持随时打断
+/// - 模型加载与语音合成全部在后台 Isolate 执行，不阻塞 Flutter UI 动画
+/// - 中英文模型互斥驻留，避免双大模型同时占用 Native 堆导致 OOM
 class OfflineTtsService {
   OfflineTtsService._();
   static final OfflineTtsService instance = OfflineTtsService._();
@@ -16,9 +19,12 @@ class OfflineTtsService {
   static const MethodChannel _channel =
       MethodChannel('com.stilltime.stilltime/standby_control');
 
-  bool _bindingsInited = false;
-  sherpa.OfflineTts? _zhTts;
-  sherpa.OfflineTts? _enTts;
+  Isolate? _workerIsolate;
+  SendPort? _workerSendPort;
+  ReceivePort? _mainReceivePort;
+  Future<SendPort>? _startingWorker;
+  final Map<int, Completer<Map<String, dynamic>>> _pendingRequests = {};
+  int _nextReqId = 0;
   int _playGeneration = 0;
 
   /// 尝试使用端侧离线模型朗读；返回 true 表示已完成离线播放（或被主动打断），
@@ -32,27 +38,44 @@ class OfflineTtsService {
 
     try {
       final isZh = lang.toLowerCase().startsWith('zh');
-      final tts = isZh ? await _ensureZhTts() : await _ensureEnTts();
-      if (tts == null || gen != _playGeneration) {
-        return gen != _playGeneration;
-      }
-
-      final audio = tts.generate(
-        text: trimmed,
-        sid: 0,
-        speed: isZh ? 1.0 : 0.94,
-      );
+      final modelPaths =
+          isZh ? await _prepareZhModelPaths() : await _prepareEnModelPaths();
       if (gen != _playGeneration) return true;
-      if (audio.samples.isEmpty || audio.sampleRate <= 0) {
+
+      final sendPort = await _ensureWorker();
+      if (gen != _playGeneration) return true;
+
+      final reqId = ++_nextReqId;
+      final completer = Completer<Map<String, dynamic>>();
+      _pendingRequests[reqId] = completer;
+
+      sendPort.send({
+        'cmd': 'synth',
+        'id': reqId,
+        'isZh': isZh,
+        'text': trimmed,
+        'speed': isZh ? 1.0 : 0.94,
+        'paths': modelPaths,
+      });
+
+      final res = await completer.future;
+      if (gen != _playGeneration) return true;
+
+      if (res['ok'] != true) {
+        debugPrint('[OfflineTtsService] worker synth failed: ${res['error']}');
         return false;
       }
 
-      final pcmBytes = _float32ToPcm16(audio.samples);
-      if (gen != _playGeneration) return true;
+      final transferable = res['pcm'] as TransferableTypedData?;
+      final sampleRate = res['sampleRate'] as int? ?? 0;
+      if (transferable == null || sampleRate <= 0) return false;
+
+      final pcmBytes = transferable.materialize().asUint8List();
+      if (pcmBytes.isEmpty || gen != _playGeneration) return true;
 
       await _channel.invokeMethod<void>('playPcmAudio', {
         'pcm': pcmBytes,
-        'sampleRate': audio.sampleRate,
+        'sampleRate': sampleRate,
       });
       return true;
     } catch (e) {
@@ -67,13 +90,30 @@ class OfflineTtsService {
     await _stopPcmNative();
   }
 
-  /// 释放底层 C++ 模型内存
+  /// 释放底层后台 Isolate 与 C++ 模型内存
   Future<void> dispose() async {
     await stop();
-    _zhTts?.free();
-    _zhTts = null;
-    _enTts?.free();
-    _enTts = null;
+    final port = _workerSendPort;
+    _workerSendPort = null;
+    _startingWorker = null;
+
+    if (port != null) {
+      try {
+        port.send({'cmd': 'dispose'});
+      } catch (_) {}
+    }
+
+    for (final c in _pendingRequests.values) {
+      if (!c.isCompleted) {
+        c.complete(const {'ok': false, 'error': 'disposed'});
+      }
+    }
+    _pendingRequests.clear();
+
+    _mainReceivePort?.close();
+    _mainReceivePort = null;
+    _workerIsolate?.kill(priority: Isolate.immediate);
+    _workerIsolate = null;
   }
 
   Future<void> _stopPcmNative() async {
@@ -82,17 +122,46 @@ class OfflineTtsService {
     } catch (_) {}
   }
 
-  void _initBindingsOnce() {
-    if (!_bindingsInited) {
-      sherpa.initBindings();
-      _bindingsInited = true;
-    }
+  Future<SendPort> _ensureWorker() {
+    final existing = _workerSendPort;
+    if (existing != null) return Future.value(existing);
+    final pending = _startingWorker;
+    if (pending != null) return pending;
+
+    final future = _spawnWorker();
+    _startingWorker = future;
+    return future;
   }
 
-  Future<sherpa.OfflineTts?> _ensureZhTts() async {
-    if (_zhTts != null) return _zhTts;
-    _initBindingsOnce();
+  Future<SendPort> _spawnWorker() async {
+    final receivePort = ReceivePort();
+    _mainReceivePort = receivePort;
+    final readyCompleter = Completer<SendPort>();
 
+    receivePort.listen((message) {
+      if (message is SendPort) {
+        _workerSendPort = message;
+        if (!readyCompleter.isCompleted) {
+          readyCompleter.complete(message);
+        }
+        return;
+      }
+      if (message is Map<String, dynamic>) {
+        final id = message['id'] as int?;
+        if (id != null) {
+          final completer = _pendingRequests.remove(id);
+          if (completer != null && !completer.isCompleted) {
+            completer.complete(message);
+          }
+        }
+      }
+    });
+
+    _workerIsolate = await Isolate.spawn(_ttsWorkerMain, receivePort.sendPort);
+    return readyCompleter.future;
+  }
+
+  Future<Map<String, String>> _prepareZhModelPaths() async {
     final dir = await getApplicationSupportDirectory();
     AssetExtractor.removeLegacyDirs(dir.path, const ['tts_zh_matcha']);
     final zhDir = Directory('${dir.path}/tts_zh_matcha_q1');
@@ -129,28 +198,16 @@ class OfflineTtsService {
       '${zhDir.path}/number.fst',
     );
 
-    final config = sherpa.OfflineTtsConfig(
-      model: sherpa.OfflineTtsModelConfig(
-        matcha: sherpa.OfflineTtsMatchaModelConfig(
-          acousticModel: acoustic,
-          vocoder: vocoder,
-          lexicon: lexicon,
-          tokens: tokens,
-        ),
-        numThreads: 2,
-        provider: 'cpu',
-      ),
-      ruleFsts: '$dateFst,$phoneFst,$numberFst',
-    );
-
-    _zhTts = sherpa.OfflineTts(config);
-    return _zhTts;
+    return {
+      'acoustic': acoustic,
+      'vocoder': vocoder,
+      'lexicon': lexicon,
+      'tokens': tokens,
+      'ruleFsts': '$dateFst,$phoneFst,$numberFst',
+    };
   }
 
-  Future<sherpa.OfflineTts?> _ensureEnTts() async {
-    if (_enTts != null) return _enTts;
-    _initBindingsOnce();
-
+  Future<Map<String, String>> _prepareEnModelPaths() async {
     final dir = await getApplicationSupportDirectory();
     AssetExtractor.removeLegacyDirs(dir.path, const ['tts_en_ljs', 'tts_en_melo']);
     final enDir = Directory('${dir.path}/tts_en_ljs_q1');
@@ -171,23 +228,24 @@ class OfflineTtsService {
       '${enDir.path}/tokens.txt',
     );
 
-    final config = sherpa.OfflineTtsConfig(
-      model: sherpa.OfflineTtsModelConfig(
-        vits: sherpa.OfflineTtsVitsModelConfig(
-          model: model,
-          lexicon: lexicon,
-          tokens: tokens,
-        ),
-        numThreads: 2,
-        provider: 'cpu',
-      ),
-    );
-
-    _enTts = sherpa.OfflineTts(config);
-    return _enTts;
+    return {
+      'model': model,
+      'lexicon': lexicon,
+      'tokens': tokens,
+    };
   }
+}
 
-  Uint8List _float32ToPcm16(Float32List samples) {
+/// 后台 Worker Isolate：承载 sherpa_onnx C++ 模型加载与语音合成，中英文模型互斥驻留
+void _ttsWorkerMain(SendPort mainPort) {
+  final workerPort = ReceivePort();
+  mainPort.send(workerPort.sendPort);
+
+  bool bindingsInited = false;
+  sherpa.OfflineTts? activeTts;
+  bool? activeIsZh;
+
+  Uint8List float32ToPcm16(Float32List samples) {
     final bytes = Uint8List(samples.length * 2);
     final bd = ByteData.sublistView(bytes);
     for (int i = 0; i < samples.length; i++) {
@@ -197,4 +255,88 @@ class OfflineTtsService {
     }
     return bytes;
   }
+
+  workerPort.listen((message) {
+    if (message is! Map<String, dynamic>) return;
+    final cmd = message['cmd'] as String?;
+
+    if (cmd == 'dispose') {
+      activeTts?.free();
+      activeTts = null;
+      activeIsZh = null;
+      workerPort.close();
+      return;
+    }
+
+    if (cmd == 'synth') {
+      final id = message['id'] as int;
+      final isZh = message['isZh'] as bool;
+      final text = message['text'] as String;
+      final speed = (message['speed'] as num).toDouble();
+      final paths = Map<String, String>.from(message['paths'] as Map);
+
+      try {
+        if (!bindingsInited) {
+          sherpa.initBindings();
+          bindingsInited = true;
+        }
+
+        // 中英文模型互斥加载，切换语种时释放上一个模型内存
+        if (activeTts != null && activeIsZh != isZh) {
+          activeTts!.free();
+          activeTts = null;
+          activeIsZh = null;
+        }
+
+        if (activeTts == null) {
+          if (isZh) {
+            final config = sherpa.OfflineTtsConfig(
+              model: sherpa.OfflineTtsModelConfig(
+                matcha: sherpa.OfflineTtsMatchaModelConfig(
+                  acousticModel: paths['acoustic']!,
+                  vocoder: paths['vocoder']!,
+                  lexicon: paths['lexicon']!,
+                  tokens: paths['tokens']!,
+                ),
+                numThreads: 2,
+                provider: 'cpu',
+              ),
+              ruleFsts: paths['ruleFsts']!,
+            );
+            activeTts = sherpa.OfflineTts(config);
+          } else {
+            final config = sherpa.OfflineTtsConfig(
+              model: sherpa.OfflineTtsModelConfig(
+                vits: sherpa.OfflineTtsVitsModelConfig(
+                  model: paths['model']!,
+                  lexicon: paths['lexicon']!,
+                  tokens: paths['tokens']!,
+                ),
+                numThreads: 2,
+                provider: 'cpu',
+              ),
+            );
+            activeTts = sherpa.OfflineTts(config);
+          }
+          activeIsZh = isZh;
+        }
+
+        final audio = activeTts!.generate(text: text, sid: 0, speed: speed);
+        if (audio.samples.isEmpty || audio.sampleRate <= 0) {
+          mainPort.send({'id': id, 'ok': false, 'error': 'empty audio'});
+          return;
+        }
+
+        final pcmBytes = float32ToPcm16(audio.samples);
+        mainPort.send({
+          'id': id,
+          'ok': true,
+          'sampleRate': audio.sampleRate,
+          'pcm': TransferableTypedData.fromList([pcmBytes]),
+        });
+      } catch (e) {
+        mainPort.send({'id': id, 'ok': false, 'error': e.toString()});
+      }
+    }
+  });
 }

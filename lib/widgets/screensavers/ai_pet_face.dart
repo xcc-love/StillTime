@@ -70,6 +70,7 @@ class _AiPetFaceState extends State<AiPetFace>
   bool _isVoiceListening = false;
   bool _isSpeaking = false;
   bool _isWakeActive = false;
+  bool _wakeBlockedHint = false;
 
   // 动画连续状态（仅局部画布更新）
   DateTime _lastTick = DateTime.now();
@@ -144,8 +145,11 @@ class _AiPetFaceState extends State<AiPetFace>
   /// 根据当前可见性、交互态及用户配置启停离线唤醒引擎
   Future<void> _syncWakeWordEngine() async {
     if (!_shouldRunWakeEngine) {
-      if (_isWakeActive) {
-        setState(() => _isWakeActive = false);
+      if (_isWakeActive || _wakeBlockedHint) {
+        setState(() {
+          _isWakeActive = false;
+          _wakeBlockedHint = false;
+        });
       }
       await WakeWordService.instance.stop();
       return;
@@ -157,7 +161,10 @@ class _AiPetFaceState extends State<AiPetFace>
       onDetected: _onWakeWordDetected,
     );
     if (mounted) {
-      setState(() => _isWakeActive = ok);
+      setState(() {
+        _isWakeActive = ok;
+        _wakeBlockedHint = !ok;
+      });
     }
   }
 
@@ -174,7 +181,10 @@ class _AiPetFaceState extends State<AiPetFace>
       );
     }
     if (mounted) {
-      setState(() => _isWakeActive = ok);
+      setState(() {
+        _isWakeActive = ok;
+        _wakeBlockedHint = !ok;
+      });
     }
   }
 
@@ -774,6 +784,29 @@ class _AiPetFaceState extends State<AiPetFace>
                         valueColor: AlwaysStoppedAnimation<Color>(c),
                       ),
                     ],
+                  ),
+                ),
+
+              // 6.5 锁屏或无麦克风权限导致唤醒未激活时的温和提示
+              if (widget.interactive &&
+                  !widget.isCompact &&
+                  _wakeBlockedHint &&
+                  _baseMood != AiPetMood.focus &&
+                  _statusHint == null)
+                Positioned(
+                  bottom: 30,
+                  left: 24,
+                  right: 24,
+                  child: Center(
+                    child: Text(
+                      '锁屏保护或未授录音权限 · 解锁并授权后可用语音唤醒',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.32),
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w400,
+                      ),
+                    ),
                   ),
                 ),
 

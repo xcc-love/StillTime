@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import '../models/screensaver_config.dart';
 import '../services/config_storage.dart';
 import '../services/native_bridge.dart';
+import '../services/offline_asr_service.dart';
+import '../services/offline_tts_service.dart';
 import '../services/tts_service.dart';
 import '../widgets/screensavers/screensaver_renderer.dart';
 
@@ -72,11 +74,19 @@ class _StandByScreenState extends State<StandByScreen>
     final idx = configs.indexWhere((c) => c.id == activeId);
     debugPrint('[StandByScreen] loadActiveConfig activeId=$activeId idx=$idx');
     if (mounted) {
+      final resolvedIdx = idx >= 0 ? idx : 0;
       setState(() {
         _configs = configs;
         _burnInEnabled = burnIn;
-        _activeIndex = idx >= 0 ? idx : 0;
+        _activeIndex = resolvedIdx;
       });
+      if (configs.isNotEmpty) {
+        final activeType = configs[resolvedIdx].type;
+        NativeBridge.setMotionSensorEnabled(
+          activeType == ScreensaverType.sailboat ||
+              activeType == ScreensaverType.aiPet,
+        );
+      }
       Future.delayed(const Duration(milliseconds: 20), () {
         if (mounted) setState(() => _appeared = true);
       });
@@ -127,6 +137,7 @@ class _StandByScreenState extends State<StandByScreen>
   }
 
   void _exitStandBy() {
+    OfflineAsrService.instance.cancel();
     TtsService.stop();
     NativeBridge.closeStandByActivity();
   }
@@ -134,10 +145,26 @@ class _StandByScreenState extends State<StandByScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    OfflineAsrService.instance.dispose();
+    OfflineTtsService.instance.dispose();
     TtsService.stop();
     _eventSub?.cancel();
     _burnInTimer?.cancel();
     super.dispose();
+  }
+
+  bool _allowDoubleTapExit(ScreensaverType type) {
+    switch (type) {
+      case ScreensaverType.aquarium:
+      case ScreensaverType.vocab:
+      case ScreensaverType.aiPet:
+      case ScreensaverType.sailboat:
+        return false;
+      case ScreensaverType.widgets:
+      case ScreensaverType.float:
+      case ScreensaverType.flip:
+        return true;
+    }
   }
 
   @override
@@ -148,6 +175,7 @@ class _StandByScreenState extends State<StandByScreen>
 
     final cfg = _configs[_activeIndex];
     final forceNightRed = cfg.nightRedMode && _isLowLight;
+    final allowDoubleTap = _allowDoubleTapExit(cfg.type);
 
     return Scaffold(
       backgroundColor: Colors.black,
@@ -157,7 +185,7 @@ class _StandByScreenState extends State<StandByScreen>
         curve: Curves.easeOutCubic,
         child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onDoubleTap: _exitStandBy,
+        onDoubleTap: allowDoubleTap ? _exitStandBy : null,
         onVerticalDragEnd: (details) {
           if ((details.primaryVelocity ?? 0) < -300) {
             _exitStandBy();
@@ -198,7 +226,7 @@ class _StandByScreenState extends State<StandByScreen>
               right: 0,
               child: Center(
                 child: Text(
-                  '双击或上滑退出',
+                  allowDoubleTap ? '双击或上滑退出' : '上滑退出',
                   style: TextStyle(
                     fontSize: 10.5,
                     color: Colors.white.withValues(alpha: 0.16),
