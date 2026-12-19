@@ -159,6 +159,8 @@ class _StandByScreenState extends State<StandByScreen>
       case ScreensaverType.vocab:
       case ScreensaverType.aiPet:
       case ScreensaverType.sailboat:
+      case ScreensaverType.blackHole:
+      case ScreensaverType.paperDiorama:
         return false;
       case ScreensaverType.widgets:
       case ScreensaverType.float:

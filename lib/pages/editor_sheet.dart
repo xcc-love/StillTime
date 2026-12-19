@@ -992,6 +992,22 @@ class _EditorSheetState extends State<EditorSheet> with WidgetsBindingObserver {
                   const SizedBox(height: 22),
                 ],
 
+                // 2.8 3D 奇点黑洞 / 光影纸雕互动说明
+                if (_draft.type == ScreensaverType.blackHole ||
+                    _draft.type == ScreensaverType.paperDiorama) ...[
+                  Text(
+                    _draft.type == ScreensaverType.blackHole
+                        ? '互动玩法：全屏待机时拖动可 360° 调整黑洞倾角，长按触发引力加速爆燃，轻点切换星际光谱。'
+                        : '互动玩法：全屏待机时拖动或轻晃手机可体验 7 层 3D 裸眼景深，点击夜空可触发流星雨；上方色板可切换昼夜光影。',
+                    style: TextStyle(
+                      fontSize: 12,
+                      height: 1.45,
+                      color: Colors.white.withValues(alpha: 0.45),
+                    ),
+                  ),
+                  const SizedBox(height: 22),
+                ],
+
                 // 3. 小组件与护眼开关组
                 Text(
                   '小组件与护眼',

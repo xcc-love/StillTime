@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../utils/wake_word_tokenizer.dart';
 import 'vocab_word.dart';
 
-/// 卡片与屏保类型枚举：流体巨幕文字、双列小组件、精密机械翻页、英语单词卡、漂浮帆船、AI助手、赛博电子鱼缸
+/// 卡片与屏保类型枚举：流体巨幕文字、双列小组件、精密机械翻页、英语单词卡、漂浮帆船、AI助手、字符小鱼缸、奇点黑洞、光影纸雕
 enum ScreensaverType {
   widgets,
   float,
@@ -12,6 +12,8 @@ enum ScreensaverType {
   sailboat,
   aiPet,
   aquarium,
+  blackHole,
+  paperDiorama,
 }
 
 /// 漂浮帆船氛围状态：自动、白天、黄昏、夜晚
@@ -145,6 +147,19 @@ class ScreensaverDefaults {
           AppleColorOption(id: 'violet', name: '幻彩紫', hex: 0xFFBF5AF2),
           AppleColorOption(id: 'sakura', name: '珊瑚樱粉', hex: 0xFFFF6482),
         ];
+      case ScreensaverType.blackHole:
+        return const [
+          AppleColorOption(id: 'gargantua', name: '炽金星际', hex: 0xFFFF9E3D),
+          AppleColorOption(id: 'ice_singularity', name: '冰蓝奇点', hex: 0xFF38BDF8),
+          AppleColorOption(id: 'void_violet', name: '紫晶虚空', hex: 0xFFC084FC),
+        ];
+      case ScreensaverType.paperDiorama:
+        return const [
+          AppleColorOption(id: 'starry_night', name: '静谧星夜', hex: 0xFF4F8FF7),
+          AppleColorOption(id: 'sunset_glow', name: '橘红晚霞', hex: 0xFFE0635A),
+          AppleColorOption(id: 'morning_mist', name: '青岚晨雾', hex: 0xFF3B9B96),
+          AppleColorOption(id: 'moon_violet', name: '紫境月光', hex: 0xFFA78BFA),
+        ];
     }
   }
 
@@ -272,6 +287,34 @@ class ScreensaverDefaults {
           scale: 1.0,
           aquariumFishCount: 6,
           aquariumShowClock: true,
+        ),
+        ScreensaverConfig(
+          id: 'black_hole',
+          name: '奇点黑洞',
+          desc: '3D 引力透镜吸积盘 · 拖拽调倾角长按爆燃',
+          type: ScreensaverType.blackHole,
+          customText: '奇点黑洞',
+          colorHex: 0xFFFF9E3D,
+          fontVariant: FontStyleVariant.rounded,
+          showDate: true,
+          showSeconds: false,
+          showBattery: true,
+          nightRedMode: false,
+          scale: 1.0,
+        ),
+        ScreensaverConfig(
+          id: 'paper_diorama',
+          name: '光影纸雕',
+          desc: '3D 裸眼多层山月 · 拖拽景深点击流星雨',
+          type: ScreensaverType.paperDiorama,
+          customText: '光影纸雕',
+          colorHex: 0xFF4F8FF7,
+          fontVariant: FontStyleVariant.rounded,
+          showDate: true,
+          showSeconds: false,
+          showBattery: true,
+          nightRedMode: false,
+          scale: 1.0,
         ),
       ];
 }

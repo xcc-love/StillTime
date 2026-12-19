@@ -141,4 +141,34 @@ void main() {
     expect(restored.aquariumFishCount, 8);
     expect(restored.aquariumShowClock, isFalse);
   });
+
+  test('3D 奇点黑洞与光影纸雕配置支持序列化与专属色板', () {
+    final configs = ScreensaverDefaults.initialConfigs();
+    final blackHole = configs.firstWhere((c) => c.id == 'black_hole');
+    final paper = configs.firstWhere((c) => c.id == 'paper_diorama');
+
+    expect(blackHole.type, ScreensaverType.blackHole);
+    expect(paper.type, ScreensaverType.paperDiorama);
+    expect(
+      ScreensaverDefaults.palettesFor(ScreensaverType.blackHole).length,
+      3,
+    );
+    expect(
+      ScreensaverDefaults.palettesFor(ScreensaverType.paperDiorama).length,
+      4,
+    );
+
+    final restoredBh = ScreensaverConfig.fromJson(
+      blackHole.copyWith(colorHex: 0xFF38BDF8, showSeconds: true).toJson(),
+    );
+    expect(restoredBh.type, ScreensaverType.blackHole);
+    expect(restoredBh.colorHex, 0xFF38BDF8);
+    expect(restoredBh.showSeconds, isTrue);
+
+    final restoredPaper = ScreensaverConfig.fromJson(
+      paper.copyWith(colorHex: 0xFFE0635A).toJson(),
+    );
+    expect(restoredPaper.type, ScreensaverType.paperDiorama);
+    expect(restoredPaper.colorHex, 0xFFE0635A);
+  });
 }

@@ -124,7 +124,17 @@ ensure_quant_env() {
   fi
 
   if ! "$PYTHON_BIN" -c "import onnx, onnxruntime" >/dev/null 2>&1; then
-    log "检测到缺少 Python 量化依赖（onnx / onnxruntime），正在自动安装..."
+    log "检测到缺少 Python 量化依赖，正在临时虚拟环境中安装（脚本结束后自动清除，不污染系统环境）..."
+    local venv_dir="$TMP_DIR/quant_venv"
+    "$PYTHON_BIN" -m venv "$venv_dir"
+    if [[ -x "$venv_dir/bin/python" ]]; then
+      PYTHON_BIN="$venv_dir/bin/python"
+    elif [[ -x "$venv_dir/Scripts/python.exe" ]]; then
+      PYTHON_BIN="$venv_dir/Scripts/python.exe"
+    else
+      echo "错误：临时虚拟环境创建失败。" >&2
+      exit 1
+    fi
     if ! "$PYTHON_BIN" -m pip install -q -i https://mirrors.aliyun.com/pypi/simple/ onnx onnxruntime; then
       warn "阿里云 PyPI 镜像安装失败，尝试回退官方源..."
       "$PYTHON_BIN" -m pip install -q onnx onnxruntime

@@ -8,6 +8,8 @@ import 'vocab_face.dart';
 import 'sailboat_face.dart';
 import 'ai_pet_face.dart';
 import 'aquarium_face.dart';
+import 'black_hole_face.dart';
+import 'paper_diorama_face.dart';
 
 /// 统一表盘渲染分发器（主卡片、两列缩略图、编辑预览、全屏待机共用）
 class ScreensaverRenderer extends StatefulWidget {
@@ -164,6 +166,28 @@ class _ScreensaverRendererState extends State<ScreensaverRenderer> {
           forceNightRed: isNightRed,
         );
         break;
+      case ScreensaverType.blackHole:
+        face = BlackHoleFace(
+          config: widget.config,
+          now: _now,
+          forceNightRed: isNightRed,
+          isCompact: widget.isCompact,
+          enableAnimation: widget.liveTick,
+          interactive: widget.interactive,
+          tiltX: widget.tiltX,
+        );
+        break;
+      case ScreensaverType.paperDiorama:
+        face = PaperDioramaFace(
+          config: widget.config,
+          now: _now,
+          forceNightRed: isNightRed,
+          isCompact: widget.isCompact,
+          enableAnimation: widget.liveTick,
+          interactive: widget.interactive,
+          tiltX: widget.tiltX,
+        );
+        break;
     }
 
     final isAquariumInlineTime =
@@ -188,6 +212,20 @@ class _ScreensaverRendererState extends State<ScreensaverRenderer> {
             widget.config.showBattery ||
             showInlineTimeInStatus);
 
+    final isFullBleedBackground =
+        widget.config.type == ScreensaverType.sailboat ||
+            widget.config.type == ScreensaverType.blackHole ||
+            widget.config.type == ScreensaverType.paperDiorama;
+    final useLightOverlayStatus = !isNightRed &&
+        (widget.config.type == ScreensaverType.paperDiorama ||
+            widget.config.type == ScreensaverType.blackHole);
+    final statusTextColor = useLightOverlayStatus
+        ? Colors.white.withValues(alpha: 0.82)
+        : effectiveColor.withValues(alpha: 0.72);
+    final statusShadows = useLightOverlayStatus
+        ? const [Shadow(color: Color(0x88000000), blurRadius: 8)]
+        : null;
+
     final topStatusWidget = hasTopStatus
         ? Padding(
             padding: const EdgeInsets.fromLTRB(18, 12, 18, 4),
@@ -197,10 +235,11 @@ class _ScreensaverRendererState extends State<ScreensaverRenderer> {
                 Text(
                   leftStatusText,
                   style: TextStyle(
-                    color: effectiveColor.withValues(alpha: 0.72),
+                    color: statusTextColor,
                     fontSize: 12,
                     fontWeight: FontWeight.w500,
                     fontFeatures: const [FontFeature.tabularFigures()],
+                    shadows: statusShadows,
                   ),
                 ),
                 if (widget.config.showBattery)
@@ -213,16 +252,19 @@ class _ScreensaverRendererState extends State<ScreensaverRenderer> {
                           child: Icon(
                             Icons.bolt_rounded,
                             size: 14,
-                            color: effectiveColor.withValues(alpha: 0.82),
+                            color: useLightOverlayStatus
+                                ? Colors.white.withValues(alpha: 0.88)
+                                : effectiveColor.withValues(alpha: 0.82),
                           ),
                         ),
                       Text(
                         '${widget.batteryLevel}%',
                         style: TextStyle(
-                          color: effectiveColor.withValues(alpha: 0.72),
+                          color: statusTextColor,
                           fontSize: 12,
                           fontWeight: FontWeight.w500,
                           fontFeatures: const [FontFeature.tabularFigures()],
+                          shadows: statusShadows,
                         ),
                       ),
                     ],
@@ -232,8 +274,8 @@ class _ScreensaverRendererState extends State<ScreensaverRenderer> {
           )
         : const SizedBox.shrink();
 
-    // 漂浮帆船为全屏背景型屏保，采用 Stack 叠加并在内部预留顶部安全区
-    if (widget.config.type == ScreensaverType.sailboat) {
+    // 全屏背景型屏保（漂浮帆船、奇点黑洞、光影纸雕）采用 Stack 铺满画布并悬浮叠加顶部状态栏，保持整体一致无顶部黑带
+    if (isFullBleedBackground) {
       return Stack(
         fit: StackFit.expand,
         children: [
@@ -243,7 +285,7 @@ class _ScreensaverRendererState extends State<ScreensaverRenderer> {
               top: 0,
               left: 0,
               right: 0,
-              child: topStatusWidget,
+              child: IgnorePointer(child: topStatusWidget),
             ),
         ],
       );
