@@ -1,0 +1,127 @@
+import './style.css';
+import { AquariumScene } from './aquarium/AquariumScene.js';
+import { BACKGROUND_PRESETS } from './aquarium/Backgrounds.js';
+import { FISH_SPECIES } from './aquarium/FishFactory.js';
+
+const root = document.getElementById('aquarium-root');
+const aquarium = new AquariumScene(root);
+
+// 默认状态：生态水草 + 半月斗鱼 + 红绿灯鱼（直观展示多层景深与双鱼种游动）
+const state = {
+  background: 'darkVoid',
+  species: ['betta', 'neonTetra'],
+  density: 'medium',
+};
+
+function applyState() {
+  aquarium.setConfig(state);
+  renderControls();
+}
+
+// 暴露标准桥接 API，方便后续直接打包进 Android WebView 由 Flutter 驱动
+window.StillTimeAquarium = {
+  setConfig(cfg) {
+    if (cfg.background && BACKGROUND_PRESETS[cfg.background]) {
+      state.background = cfg.background;
+    }
+    if (Array.isArray(cfg.species) && cfg.species.length > 0) {
+      state.species = cfg.species;
+    }
+    if (cfg.density) {
+      state.density = cfg.density;
+    }
+    applyState();
+  },
+  setTilt(x, y = 0) {
+    aquarium.setTilt(x, y);
+  },
+  setPaused(paused) {
+    aquarium.setPaused(Boolean(paused));
+  },
+};
+
+// 面板显示/隐藏逻辑（嵌入 App 模式 ?embed=1 时隐藏前端调试面板）
+const params = new URLSearchParams(window.location.search);
+const isEmbed = params.get('embed') === '1';
+const panel = document.getElementById('control-panel');
+const toggleBtn = document.getElementById('panel-toggle');
+const closeBtn = document.getElementById('panel-close');
+
+if (isEmbed) {
+  panel.style.display = 'none';
+  toggleBtn.style.display = 'none';
+} else {
+  toggleBtn.style.display = 'none';
+  closeBtn.addEventListener('click', () => {
+    panel.classList.add('hidden');
+    toggleBtn.style.display = 'block';
+  });
+  toggleBtn.addEventListener('click', () => {
+    panel.classList.remove('hidden');
+    toggleBtn.style.display = 'none';
+  });
+}
+
+const bgWrap = document.getElementById('bg-options');
+const fishWrap = document.getElementById('fish-options');
+const densityWrap = document.getElementById('density-options');
+
+function renderControls() {
+  if (isEmbed) return;
+
+  // 1. 背景造景卡片
+  bgWrap.innerHTML = '';
+  for (const preset of Object.values(BACKGROUND_PRESETS)) {
+    const btn = document.createElement('button');
+    btn.className = `bg-card ${state.background === preset.id ? 'active' : ''}`;
+    btn.innerHTML = `
+      <div class="bg-card-name">${preset.name}</div>
+      <div class="bg-card-desc">${preset.desc}</div>
+    `;
+    btn.addEventListener('click', () => {
+      state.background = preset.id;
+      applyState();
+    });
+    bgWrap.appendChild(btn);
+  }
+
+  // 2. 鱼种多选列表（至少保留 1 种）
+  fishWrap.innerHTML = '';
+  for (const spec of Object.values(FISH_SPECIES)) {
+    const checked = state.species.includes(spec.id);
+    const item = document.createElement('div');
+    item.className = `fish-item ${checked ? 'active' : ''}`;
+    item.innerHTML = `
+      <div>
+        <div class="fish-meta-name">${spec.name}</div>
+        <div class="fish-meta-desc">${spec.desc}</div>
+      </div>
+      <div class="check-dot">✓</div>
+    `;
+    item.addEventListener('click', () => {
+      if (checked) {
+        if (state.species.length <= 1) return; // 至少保留 1 种鱼
+        state.species = state.species.filter((id) => id !== spec.id);
+      } else {
+        state.species = [...state.species, spec.id];
+      }
+      applyState();
+    });
+    fishWrap.appendChild(item);
+  }
+
+  // 3. 密度档位
+  densityWrap.querySelectorAll('button').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.density === state.density);
+  });
+}
+
+densityWrap.querySelectorAll('button').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    state.density = btn.dataset.density;
+    applyState();
+  });
+});
+
+// 初始化渲染
+applyState();

@@ -68,3 +68,7 @@ assets/tts_zh/*.onnx
 assets/tts_zh/*.onnx.gz
 assets/tts_en/*.onnx
 assets/tts_en/*.onnx.gz
+
+# 3D 鱼缸前端子项目依赖与构建产物
+web_aquarium3d/node_modules/
+web_aquarium3d/dist/

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>StillTime · 3D 生态鱼缸预览</title>
+  </head>
+  <body>
+    <div id="aquarium-root"></div>
+
+    <!-- 极简苹果风悬浮控制面板（嵌入 Android App 时可通过 ?embed=1 隐藏） -->
+    <button id="panel-toggle" class="glass-btn" aria-label="展开设置">设置鱼缸</button>
+
+    <aside id="control-panel" class="glass-panel">
+      <div class="panel-header">
+        <div>
+          <div class="panel-title">3D 生态鱼缸</div>
+          <div class="panel-sub">单击水面投食 · 双击惊散鱼群</div>
+        </div>
+        <button id="panel-close" class="icon-close" title="收起面板">✕</button>
+      </div>
+
+      <section class="section">
+        <div class="section-label">背景造景</div>
+        <div id="bg-options" class="option-grid"></div>
+      </section>
+
+      <section class="section">
+        <div class="section-label">勾选鱼种（可多选，至少保留 1 种）</div>
+        <div id="fish-options" class="check-list"></div>
+      </section>
+
+      <section class="section">
+        <div class="section-label">鱼群数量</div>
+        <div id="density-options" class="segmented">
+          <button data-density="low">精简</button>
+          <button data-density="medium" class="active">适中</button>
+          <button data-density="high">丰富</button>
+        </div>
+      </section>
+    </aside>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
