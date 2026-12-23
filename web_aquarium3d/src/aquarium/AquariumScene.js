@@ -51,17 +51,10 @@ export class AquariumScene {
       this.fishController.refreshSpecies(speciesId);
     });
 
-    // 4. 投食鱼粮与水波涟漪状态
+    // 4. 写实不规则鱼粮碎粒与入水 3D 折射微气泡簇
     this.foodPellets = [];
-    this.ripples = [];
-    this.foodGeo = new THREE.SphereGeometry(0.055, 8, 8);
-    this.foodMat = new THREE.MeshStandardMaterial({
-      color: 0xffd17a,
-      emissive: 0xff9f38,
-      emissiveIntensity: 0.65,
-      roughness: 0.4,
-    });
-    this.rippleGeo = new THREE.RingGeometry(0.08, 0.12, 28);
+    this.splashBubbles = [];
+    this._initFoodAndSplashAssets();
 
     // 5. 事件监听
     this.raycaster = new THREE.Raycaster();
@@ -102,44 +95,150 @@ export class AquariumScene {
   }
 
   /**
-   * 在指定 3D 坐标投放 3~4 粒微光鱼粮，吸引鱼群自然转身游来抢食
+   * 构造 3 种写实不规则天然鱼粮碎粒几何体、哑光深棕鱼粉材质，以及入水 3D 玻璃微气泡着色器
+   */
+  _initFoodAndSplashAssets() {
+    this.foodGeos = [];
+    const shapes = [
+      { sx: 1.35, sy: 0.72, sz: 0.88, seed: 1.7 }, // 略扁短柱颗粒
+      { sx: 1.10, sy: 0.52, sz: 1.25, seed: 3.9 }, // 压片碎粒
+      { sx: 0.95, sy: 0.86, sz: 0.76, seed: 6.4 }, // 不规则小碎块
+    ];
+    for (const sh of shapes) {
+      const geo = new THREE.DodecahedronGeometry(0.036, 1);
+      const pos = geo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const vx = pos.getX(i);
+        const vy = pos.getY(i);
+        const vz = pos.getZ(i);
+        const rough = 0.82 + 0.28 * Math.sin(vx * 55 + sh.seed) * Math.cos(vy * 48 - vz * 62);
+        pos.setXYZ(i, vx * sh.sx * rough, vy * sh.sy * rough, vz * sh.sz * rough);
+      }
+      geo.computeVertexNormals();
+      this.foodGeos.push(geo);
+    }
+
+    // 天然哑光鱼粮材质（深焙棕褐 / 暖麦褐，无虚假发光）
+    this.foodMats = [
+      new THREE.MeshStandardMaterial({ color: 0x6b4222, roughness: 0.88, metalness: 0.04 }),
+      new THREE.MeshStandardMaterial({ color: 0x8c5a30, roughness: 0.84, metalness: 0.04 }),
+      new THREE.MeshStandardMaterial({ color: 0x543319, roughness: 0.90, metalness: 0.03 }),
+    ];
+
+    // 入水微气泡簇共享几何体与菲涅尔玻璃折射着色器
+    this.splashBubbleGeo = new THREE.SphereGeometry(1.0, 12, 10);
+    this.splashBubbleMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uOpacity: { value: 0.85 },
+      },
+      vertexShader: `
+        varying vec3 vNormalView;
+        varying vec3 vViewDir;
+        void main() {
+          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+          vNormalView = normalize(normalMatrix * normal);
+          vViewDir = normalize(-mvPos.xyz);
+          gl_Position = projectionMatrix * mvPos;
+        }
+      `,
+      fragmentShader: `
+        uniform float uOpacity;
+        varying vec3 vNormalView;
+        varying vec3 vViewDir;
+        void main() {
+          vec3 n = normalize(vNormalView);
+          vec3 v = normalize(vViewDir);
+          float fresnel = pow(1.0 - clamp(abs(dot(n, v)), 0.0, 1.0), 2.2);
+          vec3 lightDir = normalize(vec3(0.35, 0.85, 0.45));
+          float spec = pow(max(dot(reflect(-lightDir, n), v), 0.0), 32.0);
+          vec3 col = vec3(0.72, 0.94, 1.0) * (0.28 + fresnel * 0.9) + vec3(1.0) * spec * 1.4;
+          float alpha = clamp((fresnel * 0.58 + spec * 0.85 + 0.05) * uOpacity, 0.0, 0.9);
+          gl_FragColor = vec4(col, alpha);
+        }
+      `,
+    });
+  }
+
+  /**
+   * 在指定 3D 坐标投放写实鱼粮碎粒（主粒 + 极细碎屑），并同步激发顶部 3D 水面涟漪与入水微气泡簇
    */
   dropFoodAt(worldPos) {
-    const count = 3 + Math.floor(Math.random() * 2);
+    // 1. 顶部 3D 波动水面荡开真实立体涟漪
+    this.bgManager.triggerSurfaceRipple(worldPos.x, worldPos.z);
+
+    // 2. 落点处冒出一小簇晶莹 3D 入水微气泡
+    this._spawnSplashBubbles(worldPos, 7);
+
+    // 3. 投放 4~5 粒大小错落的不规则真实褐色鱼粮碎粒
+    const count = 4 + Math.floor(Math.random() * 2);
     for (let i = 0; i < count; i++) {
-      const mesh = new THREE.Mesh(this.foodGeo, this.foodMat);
+      const geo = this.foodGeos[i % this.foodGeos.length];
+      const mat = this.foodMats[Math.floor(Math.random() * this.foodMats.length)];
+      const mesh = new THREE.Mesh(geo, mat);
+      const isCrumb = i >= count - 1;
+      const scale = isCrumb ? 0.55 + Math.random() * 0.25 : 0.85 + Math.random() * 0.45;
+      mesh.scale.setScalar(scale);
+      mesh.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
+
       const pos = new THREE.Vector3(
-        worldPos.x + (Math.random() - 0.5) * 0.5,
-        Math.min(2.6, worldPos.y + 0.25 + Math.random() * 0.3),
-        (Math.random() - 0.5) * 0.8
+        worldPos.x + (Math.random() - 0.5) * 0.42,
+        Math.min(2.65, worldPos.y + 0.12 + Math.random() * 0.24),
+        worldPos.z + (Math.random() - 0.5) * 0.55
       );
       mesh.position.copy(pos);
       this.scene.add(mesh);
+
       this.foodPellets.push({
         mesh,
         pos,
-        sinkSpeed: 0.24 + Math.random() * 0.14,
+        sinkSpeed: isCrumb ? 0.14 + Math.random() * 0.08 : 0.22 + Math.random() * 0.13,
         wobble: Math.random() * Math.PI * 2,
-        life: 12.0,
+        rotVel: new THREE.Vector3(
+          (Math.random() - 0.5) * 2.4,
+          (Math.random() - 0.5) * 2.4,
+          (Math.random() - 0.5) * 2.4
+        ),
+        life: 13.0,
         eaten: false,
       });
     }
-    this._spawnRipple(worldPos);
   }
 
-  _spawnRipple(worldPos) {
-    const mat = new THREE.MeshBasicMaterial({
-      color: 0x8be9ff,
-      transparent: true,
-      opacity: 0.65,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    });
-    const mesh = new THREE.Mesh(this.rippleGeo, mat);
-    mesh.position.set(worldPos.x, worldPos.y, worldPos.z + 0.2);
-    this.scene.add(mesh);
-    this.ripples.push({ mesh, mat, age: 0, duration: 0.85 });
+  _spawnSplashBubbles(worldPos, count = 7) {
+    for (let i = 0; i < count; i++) {
+      const mat = this.splashBubbleMat.clone();
+      const mesh = new THREE.Mesh(this.splashBubbleGeo, mat);
+      const radius = 0.016 + Math.random() * 0.028;
+      mesh.scale.setScalar(radius);
+
+      const angle = Math.random() * Math.PI * 2;
+      const spread = 0.22 + Math.random() * 0.42;
+      const pos = new THREE.Vector3(
+        worldPos.x + Math.cos(angle) * 0.08,
+        worldPos.y + (Math.random() - 0.5) * 0.08,
+        worldPos.z + Math.sin(angle) * 0.08
+      );
+      mesh.position.copy(pos);
+      this.scene.add(mesh);
+
+      this.splashBubbles.push({
+        mesh,
+        mat,
+        pos,
+        vel: new THREE.Vector3(
+          Math.cos(angle) * spread,
+          0.18 + Math.random() * 0.35,
+          Math.sin(angle) * spread * 0.65
+        ),
+        radius,
+        age: 0,
+        duration: 1.15 + Math.random() * 0.85,
+        wobblePhase: Math.random() * Math.PI * 2,
+      });
+    }
   }
 
   _bindEvents() {
@@ -176,7 +275,8 @@ export class AquariumScene {
       const now = performance.now();
       if (now - this._lastClickTime < 300) {
         this.fishController.scareFrom(hit);
-        this._spawnRipple(hit);
+        this.bgManager.triggerSurfaceRipple(hit.x, hit.z);
+        this._spawnSplashBubbles(hit, 9);
       } else {
         this.dropFoodAt(hit);
       }
@@ -203,32 +303,43 @@ export class AquariumScene {
     this.camera.position.y = 0.15 + this.parallaxCur.y;
     this.camera.lookAt(this.cameraLookTarget);
 
-    // 2. 更新鱼粮缓慢下沉与吃掉清理
+    // 2. 更新写实鱼粮碎粒缓慢翻滚下沉与吃掉清理
     for (let i = this.foodPellets.length - 1; i >= 0; i--) {
       const f = this.foodPellets[i];
       f.life -= dt;
       f.pos.y -= f.sinkSpeed * dt;
-      f.pos.x += Math.sin(this.elapsed * 3.0 + f.wobble) * 0.08 * dt;
+      f.pos.x += Math.sin(this.elapsed * 2.6 + f.wobble) * 0.09 * dt;
       f.mesh.position.copy(f.pos);
-      if (f.eaten || f.life <= 0 || f.pos.y < -3.0) {
+      f.mesh.rotation.x += f.rotVel.x * dt;
+      f.mesh.rotation.y += f.rotVel.y * dt;
+      f.mesh.rotation.z += f.rotVel.z * dt;
+      if (f.eaten || f.life <= 0 || f.pos.y < -2.9) {
         this.scene.remove(f.mesh);
         this.foodPellets.splice(i, 1);
       }
     }
 
-    // 3. 更新水波涟漪扩散
-    for (let i = this.ripples.length - 1; i >= 0; i--) {
-      const r = this.ripples[i];
-      r.age += dt;
-      const p = r.age / r.duration;
-      if (p >= 1) {
-        this.scene.remove(r.mesh);
-        r.mat.dispose();
-        this.ripples.splice(i, 1);
+    // 3. 更新入水 3D 晶莹微气泡簇散开上浮
+    for (let i = this.splashBubbles.length - 1; i >= 0; i--) {
+      const b = this.splashBubbles[i];
+      b.age += dt;
+      const p = b.age / b.duration;
+      if (p >= 1 || b.pos.y > 2.85) {
+        this.scene.remove(b.mesh);
+        b.mat.dispose();
+        this.splashBubbles.splice(i, 1);
       } else {
-        const s = 1 + p * 6.5;
-        r.mesh.scale.setScalar(s);
-        r.mat.opacity = (1 - p) * 0.55;
+        // 水平扩散受水阻衰减，垂直浮力加速上浮
+        b.vel.x *= Math.pow(0.18, dt);
+        b.vel.z *= Math.pow(0.18, dt);
+        b.vel.y = Math.min(1.15, b.vel.y + 0.85 * dt);
+        b.pos.addScaledVector(b.vel, dt);
+        b.pos.x += Math.sin(this.elapsed * 5.2 + b.wobblePhase) * 0.04 * dt;
+        b.mesh.position.copy(b.pos);
+
+        const squash = 1.0 + Math.sin(this.elapsed * 6.5 + b.wobblePhase) * 0.1;
+        b.mesh.scale.set(b.radius * squash, b.radius / squash, b.radius * squash);
+        b.mat.uniforms.uOpacity.value = (1.0 - p * p) * 0.9;
       }
     }
 
@@ -247,9 +358,14 @@ export class AquariumScene {
     this.fishController.dispose();
     this.fishFactory.dispose();
     this.bgManager.dispose();
-    this.foodGeo.dispose();
-    this.foodMat.dispose();
-    this.rippleGeo.dispose();
+    for (const g of this.foodGeos) g.dispose();
+    for (const m of this.foodMats) m.dispose();
+    for (const b of this.splashBubbles) {
+      this.scene.remove(b.mesh);
+      b.mat.dispose();
+    }
+    this.splashBubbleGeo.dispose();
+    this.splashBubbleMat.dispose();
     this._envRT?.dispose();
     this._pmremGenerator?.dispose();
     this.renderer.dispose();

@@ -124,7 +124,11 @@ export class AquariumBackgroundManager {
 
     this.sharedUniforms = {
       uTime: { value: 0 },
+      uRipple0: { value: new THREE.Vector3(0, 0, -99) },
+      uRipple1: { value: new THREE.Vector3(0, 0, -99) },
+      uRipple2: { value: new THREE.Vector3(0, 0, -99) },
     };
+    this._rippleSlot = 0;
     this.disposables = [];
     this.rayMeshes = [];
 
@@ -321,10 +325,19 @@ export class AquariumBackgroundManager {
   }
 
   /**
-   * 2. 顶部 3D 实时波动水面（从水下仰望的波光粼粼斯涅尔窗效果）
+   * 在顶部 3D 水面与底部焦散上激发一圈真实向外扩散的立体水波涟漪
+   */
+  triggerSurfaceRipple(worldX, worldZ) {
+    const key = `uRipple${this._rippleSlot}`;
+    this.sharedUniforms[key].value.set(worldX, worldZ, this.sharedUniforms.uTime.value);
+    this._rippleSlot = (this._rippleSlot + 1) % 3;
+  }
+
+  /**
+   * 2. 顶部 3D 实时波动水面（从水下仰望的波光粼粼斯涅尔窗效果 + 点击真实立体涟漪）
    */
   _buildWaterSurface(preset) {
-    const geo = new THREE.PlaneGeometry(24, 15, 64, 40);
+    const geo = new THREE.PlaneGeometry(24, 15, 72, 48);
     geo.rotateX(Math.PI / 2);
     const mat = new THREE.ShaderMaterial({
       transparent: true,
@@ -333,22 +346,50 @@ export class AquariumBackgroundManager {
       blending: THREE.AdditiveBlending,
       uniforms: {
         uTime: this.sharedUniforms.uTime,
+        uRipple0: this.sharedUniforms.uRipple0,
+        uRipple1: this.sharedUniforms.uRipple1,
+        uRipple2: this.sharedUniforms.uRipple2,
         uColor: { value: new THREE.Color(preset.waterColor) },
         uOpacity: { value: preset.waterOpacity },
       },
       vertexShader: `
         uniform float uTime;
+        uniform vec3 uRipple0;
+        uniform vec3 uRipple1;
+        uniform vec3 uRipple2;
         varying vec2 vUv;
         varying vec3 vWorldPos;
         varying float vWaveH;
+        varying float vRippleGlow;
+
+        float evalRipple(vec2 xz, vec3 rip, float time, out float glow) {
+          glow = 0.0;
+          float age = time - rip.z;
+          if (age <= 0.0 || age > 3.2) return 0.0;
+          float d = length(xz - rip.xy);
+          float front = age * 2.55;
+          float band = exp(-abs(d - front) * 1.95) * exp(-age * 1.05);
+          float osc = sin((d - front) * 8.2);
+          glow = pow(max(0.0, osc), 2.0) * band;
+          return osc * 0.16 * band;
+        }
+
         void main() {
           vUv = uv;
           vec3 pos = position;
           float w1 = sin(pos.x * 0.85 + uTime * 1.25 + pos.z * 0.45) * 0.09;
           float w2 = cos(pos.x * 1.45 - uTime * 0.95 - pos.z * 1.15) * 0.055;
           float w3 = sin((pos.x - pos.z) * 2.1 + uTime * 1.8) * 0.03;
-          pos.y += w1 + w2 + w3;
-          vWaveH = w1 + w2 + w3;
+
+          vec2 worldXZ = pos.xz + vec2(0.0, -0.8);
+          float g0, g1, g2;
+          float rH = evalRipple(worldXZ, uRipple0, uTime, g0)
+                   + evalRipple(worldXZ, uRipple1, uTime, g1)
+                   + evalRipple(worldXZ, uRipple2, uTime, g2);
+
+          pos.y += w1 + w2 + w3 + rH;
+          vWaveH = w1 + w2 + w3 + rH;
+          vRippleGlow = clamp(g0 + g1 + g2, 0.0, 1.5);
           vec4 wp = modelMatrix * vec4(pos, 1.0);
           vWorldPos = wp.xyz;
           gl_Position = projectionMatrix * viewMatrix * wp;
@@ -361,6 +402,7 @@ export class AquariumBackgroundManager {
         varying vec2 vUv;
         varying vec3 vWorldPos;
         varying float vWaveH;
+        varying float vRippleGlow;
         ${GLSL_CAUSTICS_FUNC}
         void main() {
           // 径向边缘羽化，避免出现方形天花板边界
@@ -368,9 +410,10 @@ export class AquariumBackgroundManager {
           float edgeFade = 1.0 - smoothstep(0.35, 1.0, radial);
           float caustic = underwaterCaustics(vWorldPos.xz * 0.14 + vec2(uTime * 0.015, 0.0), uTime * 0.55);
           float crest = smoothstep(-0.08, 0.14, vWaveH);
-          vec3 col = uColor * (0.45 + caustic * 0.85 + crest * 0.55) + vec3(0.85, 0.96, 1.0) * pow(crest, 3.0) * 0.5;
-          float alpha = edgeFade * uOpacity * (0.35 + caustic * 0.55 + crest * 0.35);
-          gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.92));
+          vec3 col = uColor * (0.45 + caustic * 0.85 + crest * 0.55)
+                   + vec3(0.85, 0.96, 1.0) * (pow(crest, 3.0) * 0.5 + vRippleGlow * 0.95);
+          float alpha = edgeFade * (uOpacity * (0.35 + caustic * 0.55 + crest * 0.35) + vRippleGlow * 0.45);
+          gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.95));
         }
       `,
     });
