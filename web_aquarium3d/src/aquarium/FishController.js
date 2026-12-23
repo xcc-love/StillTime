@@ -1,5 +1,47 @@
 import * as THREE from 'three';
-import { FISH_SPECIES } from './FishFactory.js';
+import { BETTA_PALETTES, FISH_SPECIES } from './FishFactory.js';
+
+/**
+ * 小型脂鲤科群游灯鱼的真实差异化生物运动参数：
+ * - 红绿灯鱼（neonTetra）：队列感强、舒展成群巡游，点射后顺水长滑行，偏好中下层水体
+ * - 火焰灯鱼（emberTetra）：体型娇小机敏，“微距短促点射 -> 轻盈滑行 -> 高频悬停驻足观察”，偏好中层水体
+ */
+const TETRA_PROFILES = {
+  neonTetra: {
+    cruiseSpeed: 0.88,
+    dartBoost: 0.50,
+    maxSpeed: 1.90,
+    hoverSpeed: 0.14,
+    dragCoast: 1.02,
+    dragHover: 2.5,
+    dartDur: [0.42, 0.70],
+    coastDur: [0.95, 1.65],
+    hoverDur: [0.35, 0.65],
+    hoverChance: 0.26,
+    alignWeight: 1.65,
+    cohWeight: 0.55,
+    wayWeight: 0.85,
+    yRange: [-1.35, 0.65],
+    dartTurnJitter: 0.14,
+  },
+  emberTetra: {
+    cruiseSpeed: 0.72,
+    dartBoost: 0.44,
+    maxSpeed: 1.70,
+    hoverSpeed: 0.08,
+    dragCoast: 1.38,
+    dragHover: 3.0,
+    dartDur: [0.24, 0.44],
+    coastDur: [0.55, 1.00],
+    hoverDur: [0.42, 0.90],
+    hoverChance: 0.58,
+    alignWeight: 1.25,
+    cohWeight: 0.62,
+    wayWeight: 0.72,
+    yRange: [-0.85, 1.05],
+    dartTurnJitter: 0.20,
+  },
+};
 
 const _tempDir = new THREE.Vector3();
 const _tempDesired = new THREE.Vector3();
@@ -15,8 +57,8 @@ const _centerB = new THREE.Vector3();
  * 基于真实 .glb 模型尺寸与前胸原点偏移，计算每条鱼的几何中心（向尾端偏移）与扁长椭球防穿模半径
  */
 function getFishBodyMetrics(agent, outCenter) {
-  // 斗鱼原点距嘴尖 28%，几何中点在原点后方 0.22*1.19*2.35 ≈ 0.61；灯鱼在原点后方 0.20*1.15*0.95 ≈ 0.22
-  const backOffset = agent.isBetta ? 0.61 : (agent.fish.isGlb ? 0.22 : 0.12);
+  // 斗鱼原点距嘴尖 28%，水滴鱼 34%，灯鱼 30%
+  const backOffset = agent.isBetta ? 0.61 : (agent.isBlobfish ? 0.30 : (agent.fish.isGlb ? 0.22 : 0.12));
   outCenter.set(
     agent.pos.x - Math.cos(agent.yaw) * backOffset,
     agent.pos.y - Math.sin(agent.pitch) * backOffset,
@@ -24,6 +66,9 @@ function getFishBodyMetrics(agent, outCenter) {
   );
   if (agent.isBetta) {
     return { halfLen: 1.48, halfH: 1.12, halfThick: 0.34 };
+  }
+  if (agent.isBlobfish) {
+    return { halfLen: 0.95, halfH: 0.40, halfThick: 0.46 };
   }
   if (agent.speciesId === 'neonTetra') {
     return { halfLen: 0.62, halfH: 0.31, halfThick: 0.18 };
@@ -52,6 +97,66 @@ export class FishController {
 
     this.agents = [];
     this.bounds = { x: 4.8, y: 2.25, zMin: -2.25, zMax: 1.55 };
+    this.schoolTargets = {
+      neonTetra: this._createSchoolTarget('neonTetra', 1),
+      emberTetra: this._createSchoolTarget('emberTetra', -1),
+    };
+  }
+
+  _createSchoolTarget(speciesId, initDir = 1) {
+    const prof = TETRA_PROFILES[speciesId] || TETRA_PROFILES.neonTetra;
+    return {
+      dir: initDir,
+      pos: new THREE.Vector3(
+        initDir * 3.55,
+        THREE.MathUtils.lerp(prof.yRange[0], prof.yRange[1], 0.35 + Math.random() * 0.3),
+        -0.8 + Math.random() * 1.2
+      ),
+      timer: 10.0 + Math.random() * 4.5,
+    };
+  }
+
+  _updateSchoolTargets(dt) {
+    for (const [speciesId, st] of Object.entries(this.schoolTargets)) {
+      const prof = TETRA_PROFILES[speciesId] || TETRA_PROFILES.neonTetra;
+      st.timer -= dt;
+
+      // 仅当鱼群整体确实巡游至鱼缸远端（同侧 |x| > 3.05）或超长计时到期时，才掉头飞往另一端，大幅减少半路折返转身
+      let count = 0;
+      let cx = 0;
+      for (const a of this.agents) {
+        if (a.speciesId === speciesId) {
+          cx += a.pos.x;
+          count++;
+        }
+      }
+      const avgX = count > 0 ? cx / count : 0;
+      const reachedEnd = count > 0 && st.dir * avgX > 3.05;
+
+      if (reachedEnd || st.timer <= 0) {
+        st.dir *= -1;
+        st.pos.set(
+          st.dir * 3.55,
+          THREE.MathUtils.lerp(prof.yRange[0], prof.yRange[1], 0.22 + Math.random() * 0.56),
+          THREE.MathUtils.clamp(-1.35 + Math.random() * 1.95, this.bounds.zMin + 0.65, this.bounds.zMax - 0.55)
+        );
+        st.timer = 11.0 + Math.random() * 5.0;
+      }
+    }
+  }
+
+  /**
+   * 实时切换所有半月斗鱼的真实品种配色（Uniform 级零卡顿即时生效）
+   */
+  setBettaPalette(paletteId) {
+    const info = BETTA_PALETTES[paletteId];
+    if (!info) return;
+    this.factory.setBettaPalette(paletteId);
+    for (const a of this.agents) {
+      if (a.isBetta && a.fish?.swimUniforms?.uBettaPalette) {
+        a.fish.swimUniforms.uBettaPalette.value = info.index;
+      }
+    }
   }
 
   syncFish(selectedSpecies, density = 'medium') {
@@ -96,7 +201,7 @@ export class FishController {
       const old = this.agents[i];
       if (old.speciesId !== speciesId) continue;
 
-      const scaleJitter = old.isBetta ? 1.0 : 0.95;
+      const scaleJitter = old.isBetta || old.isBlobfish ? 1.0 : 0.95;
       const nextFish = this.factory.createFish(speciesId, scaleJitter);
       nextFish.mesh.position.copy(old.pos);
       nextFish.mesh.rotation.copy(old.fish.mesh.rotation);
@@ -112,7 +217,9 @@ export class FishController {
 
   _spawnAgent(speciesId) {
     const isBetta = speciesId === 'betta';
-    const scaleJitter = isBetta ? 1.0 : 0.86 + Math.random() * 0.26;
+    const isBlobfish = speciesId === 'blobfish';
+    const isSolitary = isBetta || isBlobfish;
+    const scaleJitter = isSolitary ? 1.0 : 0.86 + Math.random() * 0.26;
     const fish = this.factory.createFish(speciesId, scaleJitter);
 
     const cruiseDir = Math.random() > 0.5 ? 1 : -1;
@@ -120,16 +227,25 @@ export class FishController {
     const existingSame = this.agents.filter((a) => a.speciesId === speciesId).length;
     const zBand = isBetta
       ? (existingSame % 2 === 0 ? 0.35 : -0.65)
-      : (speciesId === 'neonTetra' ? -0.95 + (existingSame % 4) * 0.55 : -1.35 + (existingSame % 4) * 0.62);
+      : (isBlobfish
+          ? (existingSame % 2 === 0 ? -0.25 : 0.45)
+          : (speciesId === 'neonTetra' ? -0.95 + (existingSame % 4) * 0.55 : -1.35 + (existingSame % 4) * 0.62));
     const pos = new THREE.Vector3(
-      isBetta ? (Math.random() - 0.5) * 3.0 : (Math.random() - 0.5) * 6.8,
-      isBetta ? (existingSame % 2 === 0 ? 0.25 : -0.35) + (Math.random() - 0.5) * 0.6 : (Math.random() - 0.5) * 2.8,
+      isSolitary ? (Math.random() - 0.5) * 3.2 : (Math.random() - 0.5) * 6.8,
+      isBlobfish
+        ? -0.65 + (Math.random() - 0.5) * 0.75
+        : (isBetta ? (existingSame % 2 === 0 ? 0.25 : -0.35) + (Math.random() - 0.5) * 0.6 : (Math.random() - 0.5) * 2.8),
       THREE.MathUtils.clamp(zBand + (Math.random() - 0.5) * 0.35, this.bounds.zMin + 0.35, this.bounds.zMax - 0.35)
     );
 
     const heading = cruiseDir > 0 ? 0 : Math.PI;
-    const baseSpeed = isBetta ? 0.38 : 1.02 + Math.random() * 0.4;
-    const vel = new THREE.Vector3(Math.cos(heading) * baseSpeed, 0, -Math.sin(heading) * baseSpeed);
+    const tetraProf = TETRA_PROFILES[speciesId] || TETRA_PROFILES.neonTetra;
+    const schoolTarget = this.schoolTargets[speciesId];
+    const initHeading = !isSolitary && schoolTarget
+      ? (schoolTarget.dir > 0 ? 0 : Math.PI) + (Math.random() - 0.5) * 0.35
+      : heading;
+    const baseSpeed = isBetta ? 0.38 : (isBlobfish ? 0.22 : tetraProf.cruiseSpeed * (0.92 + Math.random() * 0.18));
+    const vel = new THREE.Vector3(Math.cos(initHeading) * baseSpeed, 0, -Math.sin(initHeading) * baseSpeed);
 
     fish.mesh.position.copy(pos);
     this.root.add(fish.mesh);
@@ -137,17 +253,18 @@ export class FishController {
     return {
       speciesId,
       isBetta,
+      isBlobfish,
       fish,
       pos,
       vel,
       acc: new THREE.Vector3(),
       baseSpeed,
-      curSpeed: isBetta ? 0.24 : baseSpeed,
-      maxSpeed: isBetta ? 0.72 : 2.25,
-      minSpeed: isBetta ? 0.05 : 0.55,
+      curSpeed: isBetta ? 0.24 : (isBlobfish ? 0.14 : baseSpeed),
+      maxSpeed: isBetta ? 0.72 : (isBlobfish ? 0.46 : tetraProf.maxSpeed),
+      minSpeed: isBetta ? 0.05 : (isBlobfish ? 0.03 : tetraProf.hoverSpeed),
       // 斗鱼“轻推助推 -> 舒展滑行 -> 柔韧弯身 S 型转身”自然状态
       cruiseDir,
-      heading,
+      heading: initHeading,
       angVel: 0,
       turnSign: 0,
       meanderSeed: Math.random() * Math.PI * 2,
@@ -158,14 +275,16 @@ export class FishController {
       isHovering: false,
       isPulsing: true,
       pulseGlideTimer: 1.2 + Math.random() * 0.6,
-      // 群鱼状态
-      wanderAngle: heading,
-      burstTimer: 1.5 + Math.random() * 2.5,
+      // 群游灯鱼“点射助推 (dart) -> 收尾顺水滑行 (coast) -> 灵巧悬停观察 (hover)”生物节律状态
+      gaitState: Math.random() < 0.5 ? 'dart' : 'coast',
+      gaitTimer: 0.25 + Math.random() * 0.85,
+      dartDir: new THREE.Vector3(Math.cos(initHeading), 0, -Math.sin(initHeading)),
+      yawVel: 0,
       frightTimer: 0,
       // 吃食张嘴动画计时（> 0 时播放张嘴吞咽）
       chompTimer: 0,
       chompDuration: 0.48,
-      yaw: heading,
+      yaw: initHeading,
       pitch: 0,
       roll: 0,
       turnRate: 0,
@@ -180,11 +299,13 @@ export class FishController {
       if (dist < 4.5) {
         if (dist < 0.01) _tempDiff.set(1, 0.1, 0);
         _tempDiff.normalize();
-        if (a.isBetta) {
+        if (a.isBetta || a.isBlobfish) {
           a.cruiseDir = _tempDiff.x >= 0 ? 1 : -1;
           a.curSpeed = a.maxSpeed * 1.1;
         } else {
-          a.vel.addScaledVector(_tempDiff, 2.0);
+          a.vel.addScaledVector(_tempDiff, 1.9);
+          a.gaitState = 'dart';
+          a.gaitTimer = 0.55 + Math.random() * 0.3;
         }
         a.frightTimer = 0.85 + Math.random() * 0.4;
         a.isHovering = false;
@@ -194,13 +315,14 @@ export class FishController {
 
   update(dt, elapsed, foodPellets = []) {
     const safeDt = Math.min(dt, 0.05);
+    this._updateSchoolTargets(safeDt);
 
     for (let i = 0; i < this.agents.length; i++) {
       const a = this.agents[i];
       if (a.frightTimer > 0) a.frightTimer -= safeDt;
 
       // 寻找最近未吃的鱼粮（按前胸重心到嘴尖的实际距离校准）
-      const mouthOffset = a.isBetta ? 0.76 : (a.fish.isGlb ? 0.34 : 0.28);
+      const mouthOffset = a.isBetta ? 0.76 : (a.isBlobfish ? 0.58 : (a.fish.isGlb ? 0.34 : 0.28));
       _mouthPos.set(
         a.pos.x + Math.cos(a.yaw) * mouthOffset,
         a.pos.y + Math.sin(a.pitch) * mouthOffset,
@@ -208,7 +330,7 @@ export class FishController {
       );
 
       let nearestFood = null;
-      let nearestFoodDist = a.isBetta ? 5.6 : 4.8;
+      let nearestFoodDist = a.isBetta || a.isBlobfish ? 5.6 : 4.8;
       for (const pellet of foodPellets) {
         if (pellet.eaten) continue;
         const d = _mouthPos.distanceTo(pellet.pos);
@@ -220,7 +342,7 @@ export class FishController {
 
       // 靠近鱼粮提前微张嘴，到达嘴边立刻张嘴吞下
       if (nearestFood && a.frightTimer <= 0) {
-        const eatRadius = a.isBetta ? 0.34 : 0.24;
+        const eatRadius = a.isBetta || a.isBlobfish ? 0.34 : 0.24;
         if (nearestFoodDist < eatRadius) {
           nearestFood.eaten = true;
           a.chompTimer = a.chompDuration;
@@ -229,7 +351,7 @@ export class FishController {
         }
       }
 
-      if (a.isBetta) {
+      if (a.isBetta || a.isBlobfish) {
         this._updateBetta(a, safeDt, elapsed, nearestFood);
       } else {
         this._updateSchoolingFish(a, i, safeDt, elapsed, nearestFood);
@@ -296,8 +418,10 @@ export class FishController {
           const zSign = dz >= 0 ? 1 : -1;
           const pushStrength = Math.min(0.45, overlap * 0.55);
 
-          // 体重分配：小灯鱼面对大斗鱼时让步更多，避免大斗鱼被顶着走
-          const wA = a.isBetta && !b.isBetta ? 0.22 : (!a.isBetta && b.isBetta ? 0.78 : 0.5);
+          // 体重分配：小灯鱼面对大鱼（斗鱼/水滴鱼）时让步更多，避免大鱼被顶着走
+          const aLarge = a.isBetta || a.isBlobfish;
+          const bLarge = b.isBetta || b.isBlobfish;
+          const wA = aLarge && !bLarge ? 0.22 : (!aLarge && bLarge ? 0.78 : 0.5);
           const wB = 1.0 - wA;
 
           const pushZ = zSign * (pushStrength * sumZ * 0.85);
@@ -312,12 +436,12 @@ export class FishController {
           b.pos.x -= pushX * wB;
 
           // 同步引导巡游目标 Z 层，避免刚推开又立刻游回同一个平面
-          if (a.isBetta) {
+          if (aLarge) {
             a.targetZ = THREE.MathUtils.clamp(a.targetZ + zSign * overlap * 0.5 * wA, this.bounds.zMin + 0.5, this.bounds.zMax - 0.45);
           } else {
             a.vel.z += zSign * overlap * 1.4 * dt * wA;
           }
-          if (b.isBetta) {
+          if (bLarge) {
             b.targetZ = THREE.MathUtils.clamp(b.targetZ - zSign * overlap * 0.5 * wB, this.bounds.zMin + 0.5, this.bounds.zMax - 0.45);
           } else {
             b.vel.z -= zSign * overlap * 1.4 * dt * wB;
@@ -345,9 +469,11 @@ export class FishController {
    * 3. 实时同步游速 uSpeed 驱动腹鳍随流后掠、胸鳍划幅自适应与外缘鳍梢轻柔微漾
    */
   _updateBetta(a, dt, elapsed, nearestFood) {
+    const isBlob = a.isBlobfish;
+    const speedScale = isBlob ? 0.58 : 1.0;
     let targetHeading = a.cruiseDir > 0 ? 0 : Math.PI;
-    let desiredSpeed = 0.22;
-    let desiredY = a.targetY + Math.sin(elapsed * 0.52) * 0.08;
+    let desiredSpeed = 0.22 * speedScale;
+    let desiredY = a.targetY + Math.sin(elapsed * (isBlob ? 0.42 : 0.52)) * 0.08;
     let desiredZ = a.targetZ;
     let pulseActive = false;
 
@@ -363,9 +489,9 @@ export class FishController {
       }
       desiredY = nearestFood.pos.y;
       desiredZ = nearestFood.pos.z;
-      desiredSpeed = THREE.MathUtils.clamp(horiz * 0.58, 0.26, 0.66);
+      desiredSpeed = THREE.MathUtils.clamp(horiz * 0.58, 0.26, 0.66) * speedScale;
     } else {
-      const turnX = 2.55;
+      const turnX = isBlob ? 2.75 : 2.55;
       if (a.cruiseDir > 0 && a.pos.x > turnX) {
         a.cruiseDir = -1;
         a.isHovering = false;
@@ -384,7 +510,9 @@ export class FishController {
       a.cruiseGoalTimer -= dt;
       if (a.cruiseGoalTimer <= 0) {
         a.cruiseGoalTimer = 4.0 + Math.random() * 3.8;
-        a.targetY = THREE.MathUtils.clamp((Math.random() - 0.5) * 1.7, -1.05, 1.05);
+        a.targetY = isBlob
+          ? THREE.MathUtils.clamp(-0.55 + (Math.random() - 0.5) * 1.4, -1.35, 0.35)
+          : THREE.MathUtils.clamp((Math.random() - 0.5) * 1.7, -1.05, 1.05);
         a.targetZ = THREE.MathUtils.clamp((Math.random() - 0.5) * 1.1, -0.7, 0.6);
       }
 
@@ -393,16 +521,16 @@ export class FishController {
       if (a.hoverTimer <= 0) {
         if (!a.isHovering && Math.abs(a.pos.x) < 1.6 && headingErr < 0.2) {
           a.isHovering = true;
-          a.hoverTimer = 2.2 + Math.random() * 1.6;
+          a.hoverTimer = (isBlob ? 3.2 : 2.2) + Math.random() * 1.8;
         } else {
           a.isHovering = false;
           a.isPulsing = true;
           a.pulseGlideTimer = 1.2 + Math.random() * 0.5;
-          a.hoverTimer = 5.5 + Math.random() * 4.0;
+          a.hoverTimer = (isBlob ? 4.5 : 5.5) + Math.random() * 4.0;
         }
       }
 
-      // 交替切换“轻摆尾柄助推”与“张开半月尾鳍平稳滑行”
+      // 交替切换“轻摆尾柄助推”与“平稳滑行”
       a.pulseGlideTimer -= dt;
       if (a.pulseGlideTimer <= 0) {
         a.isPulsing = !a.isPulsing;
@@ -417,14 +545,14 @@ export class FishController {
         desiredSpeed = a.maxSpeed;
       } else if (a.isHovering) {
         pulseActive = false;
-        desiredSpeed = 0.045;
+        desiredSpeed = isBlob ? 0.025 : 0.045;
       } else {
         // 接近缸壁准备转身前提前柔和收慢游速
         const wallDist = Math.max(0, turnX - a.cruiseDir * a.pos.x);
         const approachBrake = THREE.MathUtils.smoothstep(wallDist, 0.0, 0.9);
         pulseActive = a.isPulsing && approachBrake > 0.35;
-        const rawCruise = pulseActive ? 0.46 : 0.19;
-        desiredSpeed = THREE.MathUtils.lerp(0.24, rawCruise, approachBrake);
+        const rawCruise = (pulseActive ? 0.46 : 0.19) * speedScale;
+        desiredSpeed = THREE.MathUtils.lerp(0.24 * speedScale, rawCruise, approachBrake);
       }
     }
 
@@ -509,81 +637,127 @@ export class FishController {
   }
 
   /**
-   * 群游小鱼（红绿灯鱼 / 火焰灯鱼 / 珍珠银鱼）：偏水平 3D Boids 自然穿梭
+   * 群游小鱼（红绿灯鱼 / 火焰灯鱼）：
+   * - 真实小型脂鲤科“点射助推（Dart）-> 收尾顺水滑行（Coast）-> 灵巧悬停微调（Hover）”三态生物节律
+   * - 摆尾频率与幅度严格耦合实际发力助推状态（滑行与悬停时主动收平尾鳍，告别原地打滑式连扭）
+   * - 采用平滑转向角速度驱动鱼腰弯曲与微侧倾，彻底消除边界硬拧与 ±π 跳变甩尾抽搐
    */
   _updateSchoolingFish(a, index, dt, elapsed, nearestFood) {
+    const prof = TETRA_PROFILES[a.speciesId] || TETRA_PROFILES.neonTetra;
     a.acc.set(0, 0, 0);
 
-    if (nearestFood && a.frightTimer <= 0) {
+    const isChasingFood = Boolean(nearestFood && a.frightTimer <= 0);
+    const isFrightened = a.frightTimer > 0;
+
+    if (isChasingFood) {
+      a.gaitState = 'dart';
       _tempDesired.subVectors(nearestFood.pos, a.pos);
-      _tempDesired.normalize().multiplyScalar(2.05);
-      a.acc.addScaledVector(_tempDesired.sub(a.vel), 3.0);
+      const distFood = Math.max(_tempDesired.length(), 0.001);
+      const chaseSpeed = THREE.MathUtils.clamp(0.75 + distFood * 0.55, 0.72, prof.maxSpeed * 0.96);
+      _tempDesired.multiplyScalar(chaseSpeed / distFood);
+      a.acc.addScaledVector(_tempDesired.sub(a.vel), 3.6);
     } else {
-      this._applySchoolingBehavior(a, index, dt, elapsed);
+      this._applySchoolingBehavior(a, index, dt, elapsed, prof);
     }
 
     this._applySoftBounds(a);
 
+    // 速度积分与真实水体阻力衰减（滑行与悬停期依靠流线型惯性自然滑水减速）
     a.vel.addScaledVector(a.acc, dt);
-    a.vel.y *= Math.pow(0.55, dt);
+    const isActivelyPropelling = isFrightened || isChasingFood || a.gaitState === 'dart';
+    if (!isActivelyPropelling) {
+      const drag = a.gaitState === 'hover' ? prof.dragHover : prof.dragCoast;
+      a.vel.multiplyScalar(Math.exp(-drag * dt));
+    }
+    // 鱼鳔保持水平浮力稳定，抑制不自然的上下剧烈乱窜
+    a.vel.y *= Math.exp(-(isChasingFood ? 0.45 : 1.35) * dt);
 
     const speed = a.vel.length();
-    const targetMax = a.frightTimer > 0 ? a.maxSpeed * 1.3 : a.maxSpeed;
+    const targetMax = isFrightened ? prof.maxSpeed * 1.28 : prof.maxSpeed;
     if (speed > targetMax) {
       a.vel.multiplyScalar(targetMax / speed);
     } else if (speed < a.minSpeed && speed > 0.0001) {
       a.vel.multiplyScalar(a.minSpeed / speed);
     }
-    if (a.frightTimer <= 0 && speed > a.baseSpeed * 1.15) {
-      a.vel.multiplyScalar(Math.pow(0.84, dt));
-    }
 
     a.pos.addScaledVector(a.vel, dt);
     a.fish.mesh.position.copy(a.pos);
 
+    // 平滑二阶航向与姿态解算（低速悬停或轻微碰撞微推时保持鱼头稳健，不轻易翻转掉头）
     const horizSpeed = Math.hypot(a.vel.x, a.vel.z);
-    if (horizSpeed > 0.08) {
+    let desiredYawVel = 0;
+    if (horizSpeed > (isChasingFood || isFrightened ? 0.06 : 0.12)) {
       const targetYaw = Math.atan2(-a.vel.z, a.vel.x);
       const deltaYaw = wrapAngle(targetYaw - a.yaw);
-      const stepYaw = THREE.MathUtils.clamp(deltaYaw * 5.2, -3.4, 3.4) * dt;
-      a.yaw = wrapAngle(a.yaw + stepYaw);
-
-      const normTurn = THREE.MathUtils.clamp(deltaYaw * 1.4, -1, 1);
-      a.turnRate += (normTurn - a.turnRate) * Math.min(1, dt * 5.5);
-      a.turnLag += (a.turnRate - a.turnLag) * Math.min(1, dt * 2.6);
-
-      const targetPitch = THREE.MathUtils.clamp(Math.atan2(a.vel.y, Math.max(horizSpeed, 0.35)) * 0.7, -0.32, 0.32);
-      a.pitch += (targetPitch - a.pitch) * Math.min(1, dt * 4.5);
-
-      const targetRoll = THREE.MathUtils.clamp(-deltaYaw * 0.25, -0.25, 0.25);
-      a.roll += (targetRoll - a.roll) * Math.min(1, dt * 4.5);
+      const maxTurnVel = isFrightened || isChasingFood ? 4.8 : 2.35;
+      desiredYawVel = THREE.MathUtils.clamp(deltaYaw * 4.2, -maxTurnVel, maxTurnVel);
     }
+    a.yawVel += (desiredYawVel - a.yawVel) * Math.min(1, dt * 8.5);
+    a.yaw = wrapAngle(a.yaw + a.yawVel * dt);
+
+    // 使用真实平滑角速度（而非角度差）驱动身体流线弯曲与内倾，根治 ±π 跳变抽搐
+    const normTurn = THREE.MathUtils.clamp(a.yawVel / 3.4, -1, 1);
+    a.turnRate += (normTurn - a.turnRate) * Math.min(1, dt * 7.5);
+    a.turnLag += (a.turnRate - a.turnLag) * Math.min(1, dt * 3.2);
+
+    const targetPitch = horizSpeed > 0.06
+      ? THREE.MathUtils.clamp(Math.atan2(a.vel.y, Math.max(horizSpeed, 0.32)) * 0.62, -0.28, 0.28)
+      : 0;
+    a.pitch += (targetPitch - a.pitch) * Math.min(1, dt * 5.0);
+
+    const targetRoll = THREE.MathUtils.clamp(-a.yawVel * 0.065, -0.20, 0.20);
+    a.roll += (targetRoll - a.roll) * Math.min(1, dt * 5.5);
 
     a.fish.mesh.rotation.order = 'YXZ';
     a.fish.mesh.rotation.y = a.yaw;
     a.fish.mesh.rotation.z = a.pitch;
     a.fish.mesh.rotation.x = a.roll;
 
+    // 摆尾相位与振幅严格绑定实际发力状态：发力点射时轻快干脆抽尾，滑行与悬停时迅速收尾减阻
     const curSpeed = a.vel.length();
-    a.fish.swimUniforms.uSwimPhase.value += dt * (5.2 + curSpeed * 6.5);
+    let phaseFreq;
+    let targetAmp;
+    if (isFrightened) {
+      phaseFreq = 25.0;
+      targetAmp = a.fish.isGlb ? 0.38 : 0.20;
+    } else if (isChasingFood) {
+      phaseFreq = 16.5 + curSpeed * 4.5;
+      targetAmp = a.fish.isGlb ? 0.28 + Math.min(0.10, curSpeed * 0.06) : 0.16;
+    } else if (a.gaitState === 'dart') {
+      phaseFreq = (a.speciesId === 'emberTetra' ? 18.5 : 15.8) + curSpeed * 3.6;
+      targetAmp = a.fish.isGlb
+        ? 0.25 + THREE.MathUtils.clamp(Math.abs(normTurn) * 0.07 + curSpeed * 0.04, 0, 0.11)
+        : 0.15;
+    } else if (a.gaitState === 'coast') {
+      // 顺水滑行期：尾鳍迅速收窄为柔和微流余波
+      phaseFreq = 6.2 + curSpeed * 2.8;
+      targetAmp = a.fish.isGlb ? 0.048 + Math.abs(normTurn) * 0.045 : 0.035;
+    } else {
+      // 悬停驻足期：尾鳍安静舒展，仅保留极轻微呼吸平衡律动（依靠小胸鳍高频轻扇稳定）
+      phaseFreq = 4.6;
+      targetAmp = a.fish.isGlb ? 0.028 : 0.02;
+    }
+
+    a.fish.swimUniforms.uSwimPhase.value += dt * phaseFreq;
     a.fish.swimUniforms.uTime.value = elapsed;
     a.fish.swimUniforms.uSpeed.value = curSpeed;
-    const targetAmp = a.fish.isGlb
-      ? 0.22 + THREE.MathUtils.clamp(curSpeed * 0.16, 0, 0.26)
-      : 0.08 + THREE.MathUtils.clamp(curSpeed * 0.09, 0, 0.16);
+    // 发力点射时快速起振（dt*13），转入滑行时利落收尾（dt*8.5）
+    const ampLerpRate = isActivelyPropelling ? 13.0 : 8.5;
     a.fish.swimUniforms.uSwimAmp.value +=
-      (targetAmp - a.fish.swimUniforms.uSwimAmp.value) * Math.min(1, dt * 6);
+      (targetAmp - a.fish.swimUniforms.uSwimAmp.value) * Math.min(1, dt * ampLerpRate);
     a.fish.swimUniforms.uTurnBend.value = a.turnRate;
     a.fish.swimUniforms.uTurnLag.value = a.turnLag;
 
     if (a.fish.leftPec && a.fish.rightPec) {
-      const pecFlutter = Math.sin(elapsed * 9.5 + index) * 0.26;
+      const pecSpeed = isActivelyPropelling ? 7.5 : 14.5;
+      const pecAmp = isActivelyPropelling ? 0.14 : 0.28;
+      const pecFlutter = Math.sin(elapsed * pecSpeed + index) * pecAmp;
       a.fish.leftPec.rotation.y = 0.42 + pecFlutter;
       a.fish.rightPec.rotation.y = -0.42 - pecFlutter;
     }
   }
 
-  _applySchoolingBehavior(a, index, dt, elapsed) {
+  _applySchoolingBehavior(a, index, dt, elapsed, prof) {
     _tempSep.set(0, 0, 0);
     _tempAlign.set(0, 0, 0);
     _tempCoh.set(0, 0, 0);
@@ -596,61 +770,146 @@ export class FishController {
       const other = this.agents[j];
       const dist = a.pos.distanceTo(other.pos);
 
-      const minSep = other.isBetta ? 2.45 : 1.08;
+      const minSep = other.isBetta || other.isBlobfish ? 2.45 : (a.speciesId === 'emberTetra' ? 0.88 : 1.02);
       if (dist < minSep && dist > 0.001) {
         _tempDiff.subVectors(a.pos, other.pos).divideScalar(dist * dist);
-        // 群鱼避让大鱼或同类时增强 Z 轴前后景深错开趋势
-        _tempDiff.z *= 1.85;
+        // 避让大鱼或同伴时优先沿 Z 轴前后景深与上下侧滑绕行，大幅压低 X 轴反向顶回，避免擦肩时突然翻身掉头
+        _tempDiff.x *= 0.35;
+        _tempDiff.z *= 2.4;
         _tempSep.add(_tempDiff);
         sepCount++;
       }
 
-      if (other.speciesId === a.speciesId && dist < 2.65) {
+      if (other.speciesId === a.speciesId && dist < 2.85) {
         _tempAlign.add(other.vel);
         _tempCoh.add(other.pos);
         flockCount++;
       }
     }
 
+    // 避障推力始终生效，防止滑行时撞上斗鱼或同伴
     if (sepCount > 0) {
-      _tempSep.divideScalar(sepCount).normalize().multiplyScalar(2.4);
+      _tempSep.divideScalar(sepCount).normalize().multiplyScalar(2.35);
       a.acc.add(_tempSep);
     }
+
+    const schoolTarget = this.schoolTargets[a.speciesId];
+
+    // 推进步态状态机切换：dart（发力蹿游） -> coast（顺水滑行） -> hover（灵巧悬停）
+    a.gaitTimer -= dt;
+    if (a.gaitTimer <= 0) {
+      if (a.gaitState === 'dart') {
+        a.gaitState = 'coast';
+        a.gaitTimer = THREE.MathUtils.lerp(prof.coastDur[0], prof.coastDur[1], Math.random());
+      } else if (a.gaitState === 'coast') {
+        if (Math.random() < prof.hoverChance) {
+          a.gaitState = 'hover';
+          a.gaitTimer = THREE.MathUtils.lerp(prof.hoverDur[0], prof.hoverDur[1], Math.random());
+        } else {
+          this._triggerTetraDart(a, prof, schoolTarget, flockCount, _tempAlign, _tempCoh);
+        }
+      } else {
+        this._triggerTetraDart(a, prof, schoolTarget, flockCount, _tempAlign, _tempCoh);
+      }
+    }
+
+    // 发力点射期施加饱满的群体协同推进力；滑行/悬停期仅保留极轻微流场跟随，确保笔直顺水滑行质感
+    const propulsionScale = a.gaitState === 'dart' ? 1.0 : (a.gaitState === 'coast' ? 0.16 : 0.05);
+
     if (flockCount > 0) {
-      _tempAlign.divideScalar(flockCount).normalize().multiplyScalar(a.baseSpeed);
-      a.acc.addScaledVector(_tempAlign.sub(a.vel), 1.35);
-
+      _tempAlign.divideScalar(flockCount);
+      if (_tempAlign.lengthSq() > 0.001) {
+        _tempAlign.normalize().multiplyScalar(a.baseSpeed);
+        a.acc.addScaledVector(_tempAlign.sub(a.vel), prof.alignWeight * propulsionScale);
+      }
       _tempCoh.divideScalar(flockCount).sub(a.pos);
-      a.acc.addScaledVector(_tempCoh, 0.55);
+      _tempCoh.y *= 0.65;
+      a.acc.addScaledVector(_tempCoh, prof.cohWeight * propulsionScale);
     }
 
-    a.burstTimer -= dt;
-    if (a.burstTimer <= 0) {
-      a.burstTimer = 1.8 + Math.random() * 2.8;
-      _tempDir.copy(a.vel).normalize();
-      a.vel.addScaledVector(_tempDir, 0.42 + Math.random() * 0.3);
+    if (schoolTarget) {
+      _tempDesired.subVectors(schoolTarget.pos, a.pos);
+      const distWay = _tempDesired.length();
+      if (distWay > 0.15) {
+        _tempDesired.divideScalar(distWay);
+        a.acc.addScaledVector(_tempDesired, prof.wayWeight * propulsionScale);
+      }
     }
 
-    a.wanderAngle += (Math.random() - 0.5) * 1.6 * dt;
-    a.acc.x += Math.cos(a.wanderAngle) * 0.65;
-    a.acc.y += Math.sin(elapsed * 0.55 + index) * 0.14;
-    a.acc.z += Math.sin(a.wanderAngle * 0.9) * 0.25;
+    if (a.gaitState === 'dart') {
+      a.acc.addScaledVector(a.dartDir, 2.35);
+    } else if (a.gaitState === 'hover') {
+      // 悬停驻足时极其轻柔的呼吸微浮感
+      a.acc.y += Math.sin(elapsed * 2.1 + index * 1.7) * 0.06;
+    }
+  }
+
+  /**
+   * 触发一次真实灯鱼的点射助推（优先沿当前大巡游方向稳健前游，仅在抵达缸端或领航切换时平滑回转）
+   */
+  _triggerTetraDart(a, prof, schoolTarget, flockCount, sumVel, sumPos) {
+    a.gaitState = 'dart';
+    a.gaitTimer = THREE.MathUtils.lerp(prof.dartDur[0], prof.dartDur[1], Math.random());
+
+    _tempDir.set(Math.cos(a.yaw), 0, -Math.sin(a.yaw));
+    if (schoolTarget) {
+      _tempDiff.subVectors(schoolTarget.pos, a.pos);
+      if (_tempDiff.lengthSq() > 0.04) {
+        _tempDiff.normalize();
+        _tempDir.lerp(_tempDiff, 0.48);
+      }
+    }
+    if (flockCount > 0 && sumPos.lengthSq() > 0.0001) {
+      _tempDiff.copy(sumPos).divideScalar(flockCount).sub(a.pos);
+      if (_tempDiff.lengthSq() > 0.25) {
+        _tempDiff.normalize();
+        _tempDir.lerp(_tempDiff, 0.16);
+      }
+      void sumVel;
+    }
+
+    // 限制单次点射相对当前朝向的偏转幅度，处于鱼缸中段时保持稳健单向巡游、不频繁左右折返
+    const rawAngle = Math.atan2(-_tempDir.z, _tempDir.x) + (Math.random() - 0.5) * prof.dartTurnJitter * 2.0;
+    const nearWall = Math.abs(a.pos.x) > this.bounds.x - 1.55;
+    const maxStepTurn = nearWall ? 1.35 : 0.62;
+    const clampedAngle = wrapAngle(a.yaw + THREE.MathUtils.clamp(wrapAngle(rawAngle - a.yaw), -maxStepTurn, maxStepTurn));
+    const pitchJitter = THREE.MathUtils.clamp((_tempDir.y || 0) * 0.42 + (Math.random() - 0.5) * 0.12, -0.22, 0.22);
+    a.dartDir.set(Math.cos(clampedAngle), pitchJitter, -Math.sin(clampedAngle)).normalize();
+
+    // 瞬间尾柄点射初冲量
+    a.vel.addScaledVector(a.dartDir, prof.dartBoost * (0.85 + Math.random() * 0.30));
   }
 
   _applySoftBounds(a) {
     const { x, y, zMin, zMax } = this.bounds;
-    const marginX = 1.05;
-    const marginY = 0.75;
-    const turnForce = 3.8;
+    const marginX = 1.35;
+    const marginY = 0.78;
+    const turnForce = 4.2;
+    const zCenter = (zMin + zMax) * 0.5;
 
-    if (a.pos.x > x - marginX) a.acc.x -= ((a.pos.x - (x - marginX)) / marginX) * turnForce;
-    if (a.pos.x < -x + marginX) a.acc.x += (((-x + marginX) - a.pos.x) / marginX) * turnForce;
+    // 靠近左右玻璃壁前提前施加向内回推 + 景深切向弧线引导，让鱼群滑出自然圆弧回转而非垂直撞墙硬拧
+    if (a.pos.x > x - marginX) {
+      const t = (a.pos.x - (x - marginX)) / marginX;
+      a.acc.x -= t * turnForce;
+      if (a.vel.x > 0) {
+        const steerZ = a.pos.z >= zCenter ? -1 : 1;
+        a.acc.z += steerZ * t * 2.4;
+      }
+    }
+    if (a.pos.x < -x + marginX) {
+      const t = ((-x + marginX) - a.pos.x) / marginX;
+      a.acc.x += t * turnForce;
+      if (a.vel.x < 0) {
+        const steerZ = a.pos.z >= zCenter ? -1 : 1;
+        a.acc.z += steerZ * t * 2.4;
+      }
+    }
 
     if (a.pos.y > y - marginY) a.acc.y -= ((a.pos.y - (y - marginY)) / marginY) * turnForce;
     if (a.pos.y < -y + marginY) a.acc.y += (((-y + marginY) - a.pos.y) / marginY) * turnForce;
 
-    if (a.pos.z > zMax - 0.6) a.acc.z -= ((a.pos.z - (zMax - 0.6)) / 0.6) * turnForce;
-    if (a.pos.z < zMin + 0.6) a.acc.z += (((zMin + 0.6) - a.pos.z) / 0.6) * turnForce;
+    if (a.pos.z > zMax - 0.65) a.acc.z -= ((a.pos.z - (zMax - 0.65)) / 0.65) * turnForce;
+    if (a.pos.z < zMin + 0.65) a.acc.z += (((zMin + 0.65) - a.pos.z) / 0.65) * turnForce;
   }
 
   _disposeAgent(agent) {

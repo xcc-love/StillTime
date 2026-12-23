@@ -68,9 +68,12 @@ export class AquariumScene {
   /**
    * 外部统一配置入口（前端调试面板与未来 Android WebView 均调用此方法）
    */
-  setConfig({ background, species, density }) {
+  setConfig({ background, species, density, bettaPalette }) {
     if (background) {
       this.bgManager.applyPreset(background);
+    }
+    if (bettaPalette) {
+      this.fishController.setBettaPalette(bettaPalette);
     }
     if (species || density) {
       this._lastSpecies = species || this._lastSpecies || ['betta', 'neonTetra'];
@@ -343,7 +346,8 @@ export class AquariumScene {
       }
     }
 
-    // 4. 更新背景光影气泡与 3D 鱼群游动
+    // 4. 更新背景光影气泡、水草穿行交互坐标与 3D 鱼群游动
+    this.bgManager.setFishPositions(this.fishController.agents);
     this.bgManager.update(dt, this.elapsed);
     this.fishController.update(dt, this.elapsed, this.foodPellets);
 

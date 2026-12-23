@@ -152,6 +152,21 @@ canvas {
   color: rgba(255, 255, 255, 0.52);
 }
 
+.palette-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.palette-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.36);
+  flex-shrink: 0;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+
 .check-list {
   display: flex;
   flex-direction: column;

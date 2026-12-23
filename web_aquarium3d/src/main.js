@@ -1,15 +1,16 @@
 import './style.css';
 import { AquariumScene } from './aquarium/AquariumScene.js';
 import { BACKGROUND_PRESETS } from './aquarium/Backgrounds.js';
-import { FISH_SPECIES } from './aquarium/FishFactory.js';
+import { BETTA_PALETTES, FISH_SPECIES } from './aquarium/FishFactory.js';
 
 const root = document.getElementById('aquarium-root');
 const aquarium = new AquariumScene(root);
 
-// 默认状态：生态水草 + 半月斗鱼 + 红绿灯鱼（直观展示多层景深与双鱼种游动）
+// 默认状态：赛博极黑 + 半月斗鱼（皇家孔雀蓝渐变） + 红绿灯鱼
 const state = {
   background: 'darkVoid',
   species: ['betta', 'neonTetra'],
+  bettaPalette: 'royalBlue',
   density: 'medium',
 };
 
@@ -26,6 +27,9 @@ window.StillTimeAquarium = {
     }
     if (Array.isArray(cfg.species) && cfg.species.length > 0) {
       state.species = cfg.species;
+    }
+    if (cfg.bettaPalette && BETTA_PALETTES[cfg.bettaPalette]) {
+      state.bettaPalette = cfg.bettaPalette;
     }
     if (cfg.density) {
       state.density = cfg.density;
@@ -64,6 +68,8 @@ if (isEmbed) {
 
 const bgWrap = document.getElementById('bg-options');
 const fishWrap = document.getElementById('fish-options');
+const bettaPaletteSection = document.getElementById('betta-palette-section');
+const bettaPaletteWrap = document.getElementById('betta-palette-options');
 const densityWrap = document.getElementById('density-options');
 
 function renderControls() {
@@ -110,7 +116,29 @@ function renderControls() {
     fishWrap.appendChild(item);
   }
 
-  // 3. 密度档位
+  // 3. 半月斗鱼品种配色选择（当勾选半月斗鱼时展示）
+  const hasBetta = state.species.includes('betta');
+  bettaPaletteSection.style.display = hasBetta ? '' : 'none';
+  bettaPaletteWrap.innerHTML = '';
+  for (const pal of Object.values(BETTA_PALETTES)) {
+    const active = state.bettaPalette === pal.id;
+    const btn = document.createElement('button');
+    btn.className = `bg-card palette-card ${active ? 'active' : ''}`;
+    btn.innerHTML = `
+      <div class="palette-head">
+        <span class="palette-swatch" style="background: ${pal.swatch}"></span>
+        <span class="bg-card-name">${pal.name}</span>
+      </div>
+      <div class="bg-card-desc">${pal.desc}</div>
+    `;
+    btn.addEventListener('click', () => {
+      state.bettaPalette = pal.id;
+      applyState();
+    });
+    bettaPaletteWrap.appendChild(btn);
+  }
+
+  // 4. 密度档位
   densityWrap.querySelectorAll('button').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.density === state.density);
   });
