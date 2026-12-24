@@ -6,10 +6,10 @@ import { BETTA_PALETTES, FISH_SPECIES } from './aquarium/FishFactory.js';
 const root = document.getElementById('aquarium-root');
 const aquarium = new AquariumScene(root);
 
-// 默认状态：赛博极黑 + 半月斗鱼（皇家孔雀蓝渐变） + 红绿灯鱼
+// 默认状态：赛博极黑 + 展示 models/low 下的 4 种 50k 新模型鱼（半月斗鱼 + 黄金神仙鱼 + 蓝吊鱼 + 红绿灯鱼）
 const state = {
   background: 'darkVoid',
-  species: ['betta', 'neonTetra'],
+  species: ['betta', 'angelfish', 'blueTang', 'neonTetra'],
   bettaPalette: 'royalBlue',
   density: 'medium',
 };

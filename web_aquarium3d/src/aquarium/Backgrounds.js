@@ -235,7 +235,7 @@ export class AquariumBackgroundManager {
 
     for (let i = 0; i < this.bubbleCount; i++) {
       this.bubbleMeta.push({
-        x: (Math.random() - 0.5) * 10.8,
+        x: (Math.random() - 0.5) * 16.5,
         y: (Math.random() - 0.5) * 5.8,
         z: -2.6 + Math.random() * 4.0,
         radius: 0.022 + Math.random() * 0.042,
@@ -256,7 +256,7 @@ export class AquariumBackgroundManager {
     const dustPos = new Float32Array(dustCount * 3);
     this.dustMeta = [];
     for (let i = 0; i < dustCount; i++) {
-      dustPos[i * 3] = (Math.random() - 0.5) * 13.0;
+      dustPos[i * 3] = (Math.random() - 0.5) * 18.5;
       dustPos[i * 3 + 1] = (Math.random() - 0.5) * 6.5;
       dustPos[i * 3 + 2] = -3.8 + Math.random() * 5.2;
       this.dustMeta.push({
@@ -967,10 +967,10 @@ export class AquariumBackgroundManager {
   }
 
   /**
-   * 2. 顶部 3D 实时波动水面（从水下仰望的波光粼粼斯涅尔窗效果 + 点击真实立体涟漪）
+   * 2. 顶部 3D 实时波动水面（横向无边贯通全屏，仅在前后纵深处柔和淡出，彻底消除两侧暗边）
    */
   _buildWaterSurface(preset) {
-    const geo = new THREE.PlaneGeometry(24, 15, 72, 48);
+    const geo = new THREE.PlaneGeometry(42, 16, 84, 44);
     geo.rotateX(Math.PI / 2);
     const mat = new THREE.ShaderMaterial({
       transparent: true,
@@ -1038,9 +1038,10 @@ export class AquariumBackgroundManager {
         varying float vRippleGlow;
         ${GLSL_CAUSTICS_FUNC}
         void main() {
-          // 径向边缘羽化，避免出现方形天花板边界
-          float radial = length((vUv - 0.5) * vec2(2.0, 2.1));
-          float edgeFade = 1.0 - smoothstep(0.35, 1.0, radial);
+          // 仅在前后纵深（vUv.y）柔和渐隐，横向贯通全屏左右不产生暗边阴影
+          float depthFade = 1.0 - smoothstep(0.32, 0.98, abs(vUv.y - 0.5) * 2.0);
+          float sideSoft = 1.0 - smoothstep(0.78, 1.0, abs(vUv.x - 0.5) * 2.0);
+          float edgeFade = depthFade * sideSoft;
           float caustic = underwaterCaustics(vWorldPos.xz * 0.14 + vec2(uTime * 0.015, 0.0), uTime * 0.55);
           float crest = smoothstep(-0.08, 0.14, vWaveH);
           vec3 col = uColor * (0.45 + caustic * 0.85 + crest * 0.55)
@@ -1058,10 +1059,10 @@ export class AquariumBackgroundManager {
   }
 
   /**
-   * 3. 底部 3D 波纹沙床 / 暗黑镜面底板 + 实时双层流动水波焦散网纹
+   * 3. 底部 3D 波纹沙床 / 暗黑镜面底板 + 实时双层流动水波焦散网纹（横向贯通全屏，无两侧暗边）
    */
   _buildCausticsFloor(preset) {
-    const geo = new THREE.PlaneGeometry(24, 15, 72, 48);
+    const geo = new THREE.PlaneGeometry(42, 16, 84, 44);
     geo.rotateX(-Math.PI / 2);
 
     // 若 preset 开启沙纹起伏，则为底床塑造细腻流畅的自然水下沙丘波纹
@@ -1118,18 +1119,19 @@ export class AquariumBackgroundManager {
           float grain = fract(sin(dot(floor(vWorldPos.xz * 26.0), vec2(12.9898, 78.233))) * 43758.5453);
           vec3 base = uBaseColor * diff * (0.94 + grain * 0.12);
 
-          // 实时流动水波焦散网纹（中心区域明亮，边缘优雅渐隐融入水雾）
-          float radial = length((vUv - 0.5) * vec2(1.9, 2.0));
-          float centerFocus = 1.0 - smoothstep(0.18, 0.96, radial);
+          // 实时流动水波焦散网纹（横向贯通全屏两侧，仅在前后纵深处柔和融入水雾）
+          float depthDist = abs(vUv.y - 0.5) * 2.0;
+          float sideDist = abs(vUv.x - 0.5) * 2.0;
+          float centerFocus = (1.0 - smoothstep(0.25, 0.96, depthDist)) * (1.0 - smoothstep(0.75, 1.0, sideDist));
           float c1 = underwaterCaustics(vWorldPos.xz * 0.16, uTime * 0.48);
           float c2 = underwaterCaustics(vWorldPos.xz * 0.23 + vec2(1.7, -0.9), uTime * 0.36);
           float caustics = (c1 * 0.72 + c2 * 0.42) * centerFocus * uCausticStrength;
 
           vec3 col = base + uCausticColor * caustics;
-          // 远处自然雾化无缝衔接穹顶背景，彻底消除底板边界线
-          float fogFactor = smoothstep(0.45, 0.98, radial);
+          // 仅前后远处雾化衔接穹顶背景，彻底消除左右两侧平面暗影边界
+          float fogFactor = max(smoothstep(0.42, 0.98, depthDist), smoothstep(0.78, 1.0, sideDist));
           col = mix(col, uFogColor, fogFactor);
-          float alpha = 1.0 - smoothstep(0.75, 1.0, radial);
+          float alpha = 1.0 - max(smoothstep(0.72, 1.0, depthDist), smoothstep(0.84, 1.0, sideDist));
           gl_FragColor = vec4(col, alpha);
         }
       `,
@@ -1142,10 +1144,10 @@ export class AquariumBackgroundManager {
   }
 
   /**
-   * 4. 实时 GLSL 体积丁达尔光束（带多频动态流光丝带与柔和羽化）
+   * 4. 实时 GLSL 体积丁达尔光束（宽幅铺满全屏，柔和过渡无两侧暗边）
    */
   _buildVolumetricGodRays(preset) {
-    const geo = new THREE.PlaneGeometry(14.0, 7.6);
+    const geo = new THREE.PlaneGeometry(32.0, 8.2);
     const mat = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
@@ -1181,9 +1183,9 @@ export class AquariumBackgroundManager {
           float b3 = pow(0.5 + 0.5 * sin(x * 9.5 + uTime * 0.22 - 0.7), 3.0);
           float beams = b1 * 0.55 + b2 * 0.45 + b3 * 0.35;
 
-          // 上强下弱的真实水下光衰减 + 左右柔和高斯羽化
+          // 上强下弱的真实水下光衰减 + 极宽幅柔和横向过渡（铺满屏幕两侧，无平面阴影截断）
           float vFade = smoothstep(0.0, 0.88, y) * (1.0 - smoothstep(0.92, 1.0, y));
-          float hFade = exp(-x * x * 6.5);
+          float hFade = exp(-x * x * 1.4);
           float alpha = beams * vFade * hFade * uStrength;
 
           gl_FragColor = vec4(uColor, clamp(alpha, 0.0, 0.65));
@@ -1222,7 +1224,7 @@ export class AquariumBackgroundManager {
       m.x += Math.sin(elapsed * 2.0 + m.wobblePhase) * m.wobbleAmp * dt;
       if (m.y > 2.85) {
         m.y = -2.85;
-        m.x = (Math.random() - 0.5) * 10.8;
+        m.x = (Math.random() - 0.5) * 16.5;
       }
       const squash = 1.0 + Math.sin(elapsed * 4.2 + m.wobblePhase) * 0.08;
       this._dummy.position.set(m.x, m.y, m.z);
@@ -1239,8 +1241,8 @@ export class AquariumBackgroundManager {
       let x = dPos.getX(i) + (m.vx + Math.sin(elapsed * 0.6 + m.phase) * 0.03) * dt;
       let y = dPos.getY(i) + m.vy * dt;
       if (y > 3.1) y = -3.0;
-      if (x > 6.6) x = -6.6;
-      if (x < -6.6) x = 6.6;
+      if (x > 9.2) x = -9.2;
+      if (x < -9.2) x = 9.2;
       dPos.setXY(i, x, y);
     }
     dPos.needsUpdate = true;

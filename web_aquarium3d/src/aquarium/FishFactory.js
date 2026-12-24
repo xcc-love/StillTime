@@ -22,7 +22,7 @@ export const BETTA_PALETTES = {
 };
 
 /**
- * 6 种可勾选加入鱼缸的写实 3D 鱼类目录
+ * 当前展示的 4 种 50k + 2K WebP 去光写实 3D 鱼类目录（models/low）
  */
 export const FISH_SPECIES = {
   betta: {
@@ -31,27 +31,26 @@ export const FISH_SPECIES = {
     desc: '写实 3D 模型 · 丝绸半月大尾鳍',
     baseScale: 1.08,
     glbScale: 2.35,
-    glbUrl: './models/Halfmoon_Betta_Fish.glb',
+    glbUrl: './models/low/Halfmoon_Betta_Fish.glb',
     solitary: true,
     defaultCount: { low: 1, medium: 1, high: 2 },
+  },
+  angelfish: {
+    id: 'angelfish',
+    name: '黄金神仙鱼',
+    baseScale: 0.85,
+    glbScale: 1.95,
+    glbUrl: './models/low/Gold_Angelfish.glb',
+    glbStraighten: true,
+    solitary: false,
+    defaultCount: { low: 1, medium: 2, high: 3 },
   },
   blueTang: {
     id: 'blueTang',
     name: '蓝吊鱼',
     baseScale: 0.78,
     glbScale: 1.55,
-    glbUrl: './models/landiao.glb',
-    solitary: false,
-    defaultCount: { low: 1, medium: 2, high: 3 },
-  },
-  clownfish: {
-    id: 'clownfish',
-    name: '小丑鱼',
-    desc: '写实 3D 模型 · 亮橙白纹摇摆欢游',
-    baseScale: 0.65,
-    glbScale: 1.28,
-    glbUrl: './models/xiaochouyu.glb',
-    glbStraighten: true,
+    glbUrl: './models/low/landiao.glb',
     solitary: false,
     defaultCount: { low: 1, medium: 2, high: 3 },
   },
@@ -61,31 +60,10 @@ export const FISH_SPECIES = {
     desc: '写实 3D 模型 · 金属青蓝霓虹带与鲜红尾',
     baseScale: 0.52,
     glbScale: 0.98,
-    glbUrl: './models/Neon_Tetra.glb',
+    glbUrl: './models/low/Neon_Tetra.glb',
+    glbStraighten: true,
     solitary: false,
     defaultCount: { low: 2, medium: 4, high: 6 },
-  },
-  emberTetra: {
-    id: 'emberTetra',
-    name: '火焰灯鱼',
-    desc: '写实 3D 模型 · 琥珀橙红通透体色',
-    baseScale: 0.46,
-    glbScale: 0.90,
-    glbUrl: './models/Ember_Tetra.glb',
-    solitary: false,
-    defaultCount: { low: 2, medium: 3, high: 5 },
-  },
-  blobfish: {
-    id: 'blobfish',
-    name: '水滴鱼',
-    desc: '写实 3D 模型 · 深海懒散慢漂果冻鱼',
-    baseScale: 0.88,
-    glbScale: 1.65,
-    glbUrl: './models/shuidi.glb',
-    glbRotateY: 0.92,
-    glbStraighten: true,
-    solitary: true,
-    defaultCount: { low: 1, medium: 1, high: 2 },
   },
 };
 
@@ -720,13 +698,13 @@ function injectGlbBettaShader(material, swimUniforms, boundsInfo) {
          float breathMouth = pow(0.5 - 0.5 * cos(breathCycle), 1.5);
          float breathGill = pow(0.5 - 0.5 * cos(breathCycle - 1.65), 1.5);
 
-         // 0a. 斗鱼上位口（斜向嘴缝 y_cleft = 0.024 - 0.78 * p）下唇上下开合 + 口腔开口内凹
+         // 0a. 斗鱼上位口（对齐 low/Halfmoon_Betta_Fish.glb 实测斜向嘴缝）下唇上下开合 + 口腔开口内凹
          float totalMouth = clamp(breathMouth * 0.38 + uMouthOpen * 1.0, 0.0, 1.25);
-         float cleftY = 0.024 - 0.78 * progress;
+         float cleftY = 0.017 - 0.72 * progress;
          float signedCleft = transformed.y - cleftY;
          float frontMouthMask = 1.0 - smoothstep(0.022, 0.036, progress);
          float lowerLipSelect = 1.0 - smoothstep(-0.0032, 0.0012, signedCleft);
-         float chinBottomFade = smoothstep(-0.044, -0.022, transformed.y);
+         float chinBottomFade = smoothstep(-0.046, -0.024, transformed.y);
          float lowerLipMask = frontMouthMask * lowerLipSelect * chinBottomFade;
 
          float seamBand = (1.0 - smoothstep(0.0, 0.0042, abs(signedCleft))) *
@@ -736,7 +714,7 @@ function injectGlbBettaShader(material, swimUniforms, boundsInfo) {
 
          if (totalMouth > 0.001 && lowerLipMask > 0.001) {
            float hingeX = uHeadX - len * 0.028;
-           float hingeY = 0.002;
+           float hingeY = -0.003;
            float dxM = transformed.x - hingeX;
            float dyM = transformed.y - hingeY;
            float openAngle = -totalMouth * 0.42 * lowerLipMask;
@@ -955,7 +933,7 @@ function injectGlbBettaShader(material, swimUniforms, boundsInfo) {
  */
 const SMALL_FISH_ANATOMY = {
   neonTetra: {
-    mouth: [-0.030, 0.042, 0.045, 4.8],
+    mouth: [-0.025, 0.044, 0.045, 4.8],
     gill: [0.215, 0.10, 0.014], gillY: [-0.135, 0.050],
     pec: [0.215, 0.360, 0.50, 9.5], pecYZ: [-0.170, -0.098, 0.056, 0.064],
     dorsal: [0.40, 0.60, 0.150, 0.105], anal: [0.40, 0.76, -0.165, -0.058], finH: [0.125, 0.115],
@@ -976,11 +954,18 @@ const SMALL_FISH_ANATOMY = {
     style: [0.58, 1.0],
   },
   blueTang: {
-    mouth: [-0.051, 0.036, 0.035, 3.2],
+    mouth: [-0.054, 0.038, 0.036, 3.2],
     gill: [0.255, 0.12, 0.016], gillY: [-0.130, 0.090],
     pec: [0.290, 0.400, 0.56, 4.6], pecYZ: [-0.125, 0.085, 0.066, 0.074],
     dorsal: [0.12, 0.64, 0.210, 0.170], anal: [0.15, 0.64, -0.210, -0.170], finH: [0.060, 0.055],
     style: [0.62, 1.0],
+  },
+  angelfish: {
+    mouth: [0.056, 0.048, 0.042, 3.0],
+    gill: [0.245, 0.12, 0.017], gillY: [-0.120, 0.120],
+    pec: [0.280, 0.435, 0.54, 4.2], pecYZ: [-0.145, 0.085, 0.078, 0.090],
+    dorsal: [0.28, 0.85, 0.175, 0.155], anal: [0.26, 0.88, -0.155, -0.135], finH: [0.350, 0.370],
+    style: [0.55, 1.0],
   },
 };
 
@@ -1428,6 +1413,7 @@ export class FishFactory {
     this.bumpTex = createScaleBumpTexture();
     this.cache = new Map();
     this.glbCache = new Map();
+    this.loadingPromises = new Map();
     this.gltfLoader = new GLTFLoader();
     this.bettaPalette = 'royalBlue';
   }
@@ -1439,60 +1425,81 @@ export class FishFactory {
   }
 
   /**
-   * 异步预加载外部写实 .glb 模型（居中归一化包围盒并缓存）
+   * 按需懒加载指定鱼种的写实 .glb 模型（已缓存或加载中自动去重，就绪后触发回调无缝替换）
    */
-  async preloadModels(onSpeciesReady) {
-    const tasks = Object.values(FISH_SPECIES)
-      .filter((s) => Boolean(s.glbUrl))
-      .map(async (spec) => {
-        try {
-          const gltf = await this.gltfLoader.loadAsync(spec.glbUrl);
-          const root = gltf.scene;
-          root.updateMatrixWorld(true);
+  async loadSpeciesModels(speciesIds, onSpeciesReady) {
+    const ids = Array.isArray(speciesIds) ? speciesIds : Object.keys(FISH_SPECIES);
+    const tasks = ids
+      .map((id) => FISH_SPECIES[id])
+      .filter((s) => Boolean(s?.glbUrl))
+      .map((spec) => {
+        if (this.glbCache.has(spec.id)) return Promise.resolve();
+        if (this.loadingPromises.has(spec.id)) return this.loadingPromises.get(spec.id);
 
-          // 若模型原始朝向偏离 +X 轴，先绕 Y 轴校正后再计算包围盒与重心偏移
-          if (spec.glbRotateY) {
+        const job = (async () => {
+          try {
+            const gltf = await this.gltfLoader.loadAsync(spec.glbUrl);
+            const root = gltf.scene;
+            root.updateMatrixWorld(true);
+
+            // 若模型原始朝向偏离 +X 轴，先绕 Y 轴校正后再计算包围盒与重心偏移
+            if (spec.glbRotateY) {
+              root.traverse((obj) => {
+                if (obj.isMesh && obj.geometry) {
+                  obj.geometry.rotateY(spec.glbRotateY);
+                }
+              });
+              root.updateMatrixWorld(true);
+            }
+
+            // 若模型自身带有静态 C 形弯曲，加载期一次性拉直脊柱至 Z = 0 直线
+            if (spec.glbStraighten) {
+              straightenFishMeshRoot(root);
+              root.updateMatrixWorld(true);
+            }
+
+            // 将旋转原点放在鱼的前胸重心（斗鱼 28%，水滴鱼 34%，其余 30%），避免转弯时鱼尾反向横甩
+            const box = new THREE.Box3().setFromObject(root);
+            const center = box.getCenter(new THREE.Vector3());
+            const size = box.getSize(new THREE.Vector3());
+            const pivotRatio = spec.id === 'betta' ? 0.28 : (spec.id === 'blobfish' ? 0.34 : 0.30);
+            const pivotOriginX = box.max.x - size.x * pivotRatio;
+
+            // 若已执行脊柱拉直，鱼体中心线已精确归零到 Z=0，不再用易受鳍梢极值偏移的 box.center.z 破坏左右对称
+            const offsetZ = spec.glbStraighten ? 0 : -center.z;
             root.traverse((obj) => {
               if (obj.isMesh && obj.geometry) {
-                obj.geometry.rotateY(spec.glbRotateY);
+                obj.geometry.translate(-pivotOriginX, -center.y, offsetZ);
               }
             });
-            root.updateMatrixWorld(true);
+
+            const boundsInfo = {
+              headX: box.max.x - pivotOriginX,
+              tailX: box.min.x - pivotOriginX,
+              halfHeight: size.y * 0.5,
+            };
+
+            this.glbCache.set(spec.id, { scene: root, boundsInfo });
+            onSpeciesReady?.(spec.id);
+          } catch (err) {
+            console.warn(`[FishFactory] 加载 ${spec.glbUrl} 失败，已回退程序化模型:`, err);
+          } finally {
+            this.loadingPromises.delete(spec.id);
           }
+        })();
 
-          // 若模型自身带有静态 C 形弯曲（如小丑鱼），加载期一次性拉直脊柱至 Z = 0 直线
-          if (spec.glbStraighten) {
-            straightenFishMeshRoot(root);
-            root.updateMatrixWorld(true);
-          }
-
-          // 将旋转原点放在鱼的前胸重心（斗鱼 28%，水滴鱼 34%，灯鱼 30%），避免转弯时鱼尾反向横甩
-          const box = new THREE.Box3().setFromObject(root);
-          const center = box.getCenter(new THREE.Vector3());
-          const size = box.getSize(new THREE.Vector3());
-          const pivotRatio = spec.id === 'betta' ? 0.28 : (spec.id === 'blobfish' ? 0.34 : 0.30);
-          const pivotOriginX = box.max.x - size.x * pivotRatio;
-
-          root.traverse((obj) => {
-            if (obj.isMesh && obj.geometry) {
-              obj.geometry.translate(-pivotOriginX, -center.y, -center.z);
-            }
-          });
-
-          const boundsInfo = {
-            headX: box.max.x - pivotOriginX,
-            tailX: box.min.x - pivotOriginX,
-            halfHeight: size.y * 0.5,
-          };
-
-          this.glbCache.set(spec.id, { scene: root, boundsInfo });
-          onSpeciesReady?.(spec.id);
-        } catch (err) {
-          console.warn(`[FishFactory] 加载 ${spec.glbUrl} 失败，已回退程序化模型:`, err);
-        }
+        this.loadingPromises.set(spec.id, job);
+        return job;
       });
 
     await Promise.all(tasks);
+  }
+
+  /**
+   * 兼容旧入口：全量预加载所有鱼种模型
+   */
+  async preloadModels(onSpeciesReady) {
+    return this.loadSpeciesModels(Object.keys(FISH_SPECIES), onSpeciesReady);
   }
 
   _getSpeciesResources(speciesId) {

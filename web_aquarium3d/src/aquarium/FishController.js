@@ -75,6 +75,23 @@ const TETRA_PROFILES = {
     yRange: [-0.65, 1.25],
     dartTurnJitter: 0.16,
   },
+  angelfish: {
+    cruiseSpeed: 0.46,
+    dartBoost: 0.24,
+    maxSpeed: 1.05,
+    hoverSpeed: 0.07,
+    dragCoast: 1.35,
+    dragHover: 2.6,
+    dartDur: [0.45, 0.85],
+    coastDur: [1.10, 1.95],
+    hoverDur: [0.85, 1.65],
+    hoverChance: 0.55,
+    alignWeight: 1.15,
+    cohWeight: 0.55,
+    wayWeight: 0.68,
+    yRange: [-0.55, 1.15],
+    dartTurnJitter: 0.12,
+  },
 };
 
 const _tempDir = new THREE.Vector3();
@@ -91,14 +108,16 @@ const _centerB = new THREE.Vector3();
  * 基于真实 .glb 模型尺寸与前胸原点偏移，计算每条鱼的几何中心（向尾端偏移）与扁长椭球防穿模半径
  */
 function getFishBodyMetrics(agent, outCenter) {
-  // 斗鱼原点距嘴尖 28%，水滴鱼 34%，蓝吊鱼/小丑鱼/灯鱼 30%
+  // 斗鱼原点距嘴尖 28%，水滴鱼 34%，神仙鱼/蓝吊/小丑/灯鱼 30%
   const backOffset = agent.isBetta
     ? 0.61
     : (agent.isBlobfish
         ? 0.30
-        : (agent.speciesId === 'blueTang'
-            ? 0.35
-            : (agent.speciesId === 'clownfish' ? 0.28 : (agent.fish.isGlb ? 0.22 : 0.12))));
+        : (agent.speciesId === 'angelfish'
+            ? 0.37
+            : (agent.speciesId === 'blueTang'
+                ? 0.35
+                : (agent.speciesId === 'clownfish' ? 0.28 : (agent.fish.isGlb ? 0.22 : 0.12)))));
   outCenter.set(
     agent.pos.x - Math.cos(agent.yaw) * backOffset,
     agent.pos.y - Math.sin(agent.pitch) * backOffset,
@@ -109,6 +128,9 @@ function getFishBodyMetrics(agent, outCenter) {
   }
   if (agent.isBlobfish) {
     return { halfLen: 0.95, halfH: 0.40, halfThick: 0.46 };
+  }
+  if (agent.speciesId === 'angelfish') {
+    return { halfLen: 0.96, halfH: 1.04, halfThick: 0.24 };
   }
   if (agent.speciesId === 'blueTang') {
     return { halfLen: 0.94, halfH: 0.46, halfThick: 0.22 };
@@ -142,13 +164,25 @@ export class FishController {
     this.scene.add(this.root);
 
     this.agents = [];
-    this.bounds = { x: 4.8, y: 2.25, zMin: -2.25, zMax: 1.55 };
+    this.bounds = { x: 6.2, y: 2.35, zMin: -2.25, zMax: 1.55 };
     this.schoolTargets = {
       neonTetra: this._createSchoolTarget('neonTetra', 1),
       emberTetra: this._createSchoolTarget('emberTetra', -1),
       clownfish: this._createSchoolTarget('clownfish', 1),
       blueTang: this._createSchoolTarget('blueTang', -1),
+      angelfish: this._createSchoolTarget('angelfish', 1),
     };
+  }
+
+  /**
+   * 根据屏幕实际可见半宽动态扩展鱼群巡游范围，使鱼能够自由游动至画面最左与最右侧
+   */
+  setViewportBounds(visibleHalfW, visibleHalfH) {
+    this.bounds.x = Math.max(5.2, visibleHalfW + 0.65);
+    this.bounds.y = Math.max(2.15, Math.min(2.6, visibleHalfH - 0.35));
+    for (const st of Object.values(this.schoolTargets)) {
+      st.pos.x = st.dir * (this.bounds.x - 0.95);
+    }
   }
 
   _createSchoolTarget(speciesId, initDir = 1) {
@@ -156,7 +190,7 @@ export class FishController {
     return {
       dir: initDir,
       pos: new THREE.Vector3(
-        initDir * 3.55,
+        initDir * (this.bounds.x - 0.95),
         THREE.MathUtils.lerp(prof.yRange[0], prof.yRange[1], 0.35 + Math.random() * 0.3),
         -0.8 + Math.random() * 1.2
       ),
@@ -165,11 +199,13 @@ export class FishController {
   }
 
   _updateSchoolTargets(dt) {
+    const turnReachX = Math.max(3.6, this.bounds.x - 1.35);
+    const targetEndX = Math.max(4.0, this.bounds.x - 0.95);
     for (const [speciesId, st] of Object.entries(this.schoolTargets)) {
       const prof = TETRA_PROFILES[speciesId] || TETRA_PROFILES.neonTetra;
       st.timer -= dt;
 
-      // 仅当鱼群整体确实巡游至鱼缸远端（同侧 |x| > 3.05）或超长计时到期时，才掉头飞往另一端，大幅减少半路折返转身
+      // 仅当鱼群整体确实巡游至屏幕远端（同侧 |x| > turnReachX）或超长计时到期时，才掉头飞往另一端
       let count = 0;
       let cx = 0;
       for (const a of this.agents) {
@@ -179,12 +215,12 @@ export class FishController {
         }
       }
       const avgX = count > 0 ? cx / count : 0;
-      const reachedEnd = count > 0 && st.dir * avgX > 3.05;
+      const reachedEnd = count > 0 && st.dir * avgX > turnReachX;
 
       if (reachedEnd || st.timer <= 0) {
         st.dir *= -1;
         st.pos.set(
-          st.dir * 3.55,
+          st.dir * targetEndX,
           THREE.MathUtils.lerp(prof.yRange[0], prof.yRange[1], 0.22 + Math.random() * 0.56),
           THREE.MathUtils.clamp(-1.35 + Math.random() * 1.95, this.bounds.zMin + 0.65, this.bounds.zMax - 0.55)
         );
@@ -277,11 +313,13 @@ export class FishController {
       ? (existingSame % 2 === 0 ? 0.35 : -0.65)
       : (isBlobfish
           ? (existingSame % 2 === 0 ? -0.25 : 0.45)
-          : (speciesId === 'blueTang'
-              ? 0.05 + (existingSame % 3) * 0.48
-              : (speciesId === 'clownfish'
-                  ? -0.35 + (existingSame % 3) * 0.52
-                  : (speciesId === 'neonTetra' ? -0.95 + (existingSame % 4) * 0.55 : -1.35 + (existingSame % 4) * 0.62))));
+          : (speciesId === 'angelfish'
+              ? -0.45 + (existingSame % 3) * 0.58
+              : (speciesId === 'blueTang'
+                  ? 0.05 + (existingSame % 3) * 0.48
+                  : (speciesId === 'clownfish'
+                      ? -0.35 + (existingSame % 3) * 0.52
+                      : (speciesId === 'neonTetra' ? -0.95 + (existingSame % 4) * 0.55 : -1.35 + (existingSame % 4) * 0.62)))));
     const pos = new THREE.Vector3(
       isSolitary ? (Math.random() - 0.5) * 3.2 : (Math.random() - 0.5) * 6.8,
       isBlobfish
@@ -378,9 +416,11 @@ export class FishController {
         ? 0.76
         : (a.isBlobfish
             ? 0.58
-            : (a.speciesId === 'blueTang'
-                ? 0.54
-                : (a.speciesId === 'clownfish' ? 0.45 : (a.fish.isGlb ? 0.34 : 0.28))));
+            : (a.speciesId === 'angelfish'
+                ? 0.56
+                : (a.speciesId === 'blueTang'
+                    ? 0.54
+                    : (a.speciesId === 'clownfish' ? 0.45 : (a.fish.isGlb ? 0.34 : 0.28)))));
       _mouthPos.set(
         a.pos.x + Math.cos(a.yaw) * mouthOffset,
         a.pos.y + Math.sin(a.pitch) * mouthOffset,
@@ -549,7 +589,8 @@ export class FishController {
       desiredZ = nearestFood.pos.z;
       desiredSpeed = THREE.MathUtils.clamp(horiz * 0.58, 0.26, 0.66) * speedScale;
     } else {
-      const turnX = isBlob ? 2.75 : 2.55;
+      // 动态跟随当前屏幕半宽，让半月斗鱼/水滴鱼可以畅游到画面左右两侧再优雅转身
+      const turnX = Math.max(3.6, this.bounds.x - (isBlob ? 1.45 : 1.35));
       if (a.cruiseDir > 0 && a.pos.x > turnX) {
         a.cruiseDir = -1;
         a.isHovering = false;
@@ -940,8 +981,8 @@ export class FishController {
 
   _applySoftBounds(a) {
     const { x, y, zMin, zMax } = this.bounds;
-    const marginX = 1.35;
-    const marginY = 0.78;
+    const marginX = 0.90;
+    const marginY = 0.72;
     const turnForce = 4.2;
     const zCenter = (zMin + zMax) * 0.5;
 

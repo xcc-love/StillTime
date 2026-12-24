@@ -45,11 +45,7 @@ export class AquariumScene {
     this.bgManager = new AquariumBackgroundManager(this.scene);
     this.fishFactory = new FishFactory();
     this.fishController = new FishController(this.scene, this.fishFactory);
-
-    // 异步预加载 public/models/ 下的写实 .glb 模型，就绪后无缝切换
-    this.fishFactory.preloadModels((speciesId) => {
-      this.fishController.refreshSpecies(speciesId);
-    });
+    this._syncFishViewportBounds();
 
     // 4. 写实不规则鱼粮碎粒与入水 3D 折射微气泡簇
     this.foodPellets = [];
@@ -79,6 +75,9 @@ export class AquariumScene {
       this._lastSpecies = species || this._lastSpecies || ['betta', 'neonTetra'];
       this._lastDensity = density || this._lastDensity || 'medium';
       this.fishController.syncFish(this._lastSpecies, this._lastDensity);
+      this.fishFactory.loadSpeciesModels(this._lastSpecies, (speciesId) => {
+        this.fishController.refreshSpecies(speciesId);
+      });
     }
   }
 
@@ -244,6 +243,16 @@ export class AquariumScene {
     }
   }
 
+  /**
+   * 按当前视口宽高比同步鱼群可游动的左右全屏边界，确保鱼能自由畅游到屏幕最两侧
+   */
+  _syncFishViewportBounds() {
+    const vFovRad = THREE.MathUtils.degToRad(this.camera.fov);
+    const visibleHalfH = Math.tan(vFovRad * 0.5) * this.camera.position.z;
+    const visibleHalfW = visibleHalfH * this.camera.aspect;
+    this.fishController.setViewportBounds(visibleHalfW, visibleHalfH);
+  }
+
   _bindEvents() {
     this._onResize = () => {
       const w = this.container.clientWidth || window.innerWidth;
@@ -251,6 +260,7 @@ export class AquariumScene {
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
       this.renderer.setSize(w, h);
+      this._syncFishViewportBounds();
     };
     window.addEventListener('resize', this._onResize);
 
