@@ -41,6 +41,40 @@ const TETRA_PROFILES = {
     yRange: [-0.85, 1.05],
     dartTurnJitter: 0.20,
   },
+  clownfish: {
+    cruiseSpeed: 0.62,
+    dartBoost: 0.34,
+    maxSpeed: 1.38,
+    hoverSpeed: 0.12,
+    dragCoast: 1.45,
+    dragHover: 2.8,
+    dartDur: [0.35, 0.65],
+    coastDur: [0.70, 1.25],
+    hoverDur: [0.45, 0.95],
+    hoverChance: 0.45,
+    alignWeight: 1.05,
+    cohWeight: 0.72,
+    wayWeight: 0.65,
+    yRange: [-1.15, 0.85],
+    dartTurnJitter: 0.24,
+  },
+  blueTang: {
+    cruiseSpeed: 0.76,
+    dartBoost: 0.42,
+    maxSpeed: 1.62,
+    hoverSpeed: 0.14,
+    dragCoast: 1.08,
+    dragHover: 2.4,
+    dartDur: [0.40, 0.72],
+    coastDur: [0.95, 1.55],
+    hoverDur: [0.35, 0.75],
+    hoverChance: 0.30,
+    alignWeight: 1.35,
+    cohWeight: 0.60,
+    wayWeight: 0.80,
+    yRange: [-0.65, 1.25],
+    dartTurnJitter: 0.16,
+  },
 };
 
 const _tempDir = new THREE.Vector3();
@@ -57,8 +91,14 @@ const _centerB = new THREE.Vector3();
  * 基于真实 .glb 模型尺寸与前胸原点偏移，计算每条鱼的几何中心（向尾端偏移）与扁长椭球防穿模半径
  */
 function getFishBodyMetrics(agent, outCenter) {
-  // 斗鱼原点距嘴尖 28%，水滴鱼 34%，灯鱼 30%
-  const backOffset = agent.isBetta ? 0.61 : (agent.isBlobfish ? 0.30 : (agent.fish.isGlb ? 0.22 : 0.12));
+  // 斗鱼原点距嘴尖 28%，水滴鱼 34%，蓝吊鱼/小丑鱼/灯鱼 30%
+  const backOffset = agent.isBetta
+    ? 0.61
+    : (agent.isBlobfish
+        ? 0.30
+        : (agent.speciesId === 'blueTang'
+            ? 0.35
+            : (agent.speciesId === 'clownfish' ? 0.28 : (agent.fish.isGlb ? 0.22 : 0.12))));
   outCenter.set(
     agent.pos.x - Math.cos(agent.yaw) * backOffset,
     agent.pos.y - Math.sin(agent.pitch) * backOffset,
@@ -69,6 +109,12 @@ function getFishBodyMetrics(agent, outCenter) {
   }
   if (agent.isBlobfish) {
     return { halfLen: 0.95, halfH: 0.40, halfThick: 0.46 };
+  }
+  if (agent.speciesId === 'blueTang') {
+    return { halfLen: 0.94, halfH: 0.46, halfThick: 0.22 };
+  }
+  if (agent.speciesId === 'clownfish') {
+    return { halfLen: 0.80, halfH: 0.44, halfThick: 0.26 };
   }
   if (agent.speciesId === 'neonTetra') {
     return { halfLen: 0.62, halfH: 0.31, halfThick: 0.18 };
@@ -100,6 +146,8 @@ export class FishController {
     this.schoolTargets = {
       neonTetra: this._createSchoolTarget('neonTetra', 1),
       emberTetra: this._createSchoolTarget('emberTetra', -1),
+      clownfish: this._createSchoolTarget('clownfish', 1),
+      blueTang: this._createSchoolTarget('blueTang', -1),
     };
   }
 
@@ -229,7 +277,11 @@ export class FishController {
       ? (existingSame % 2 === 0 ? 0.35 : -0.65)
       : (isBlobfish
           ? (existingSame % 2 === 0 ? -0.25 : 0.45)
-          : (speciesId === 'neonTetra' ? -0.95 + (existingSame % 4) * 0.55 : -1.35 + (existingSame % 4) * 0.62));
+          : (speciesId === 'blueTang'
+              ? 0.05 + (existingSame % 3) * 0.48
+              : (speciesId === 'clownfish'
+                  ? -0.35 + (existingSame % 3) * 0.52
+                  : (speciesId === 'neonTetra' ? -0.95 + (existingSame % 4) * 0.55 : -1.35 + (existingSame % 4) * 0.62))));
     const pos = new THREE.Vector3(
       isSolitary ? (Math.random() - 0.5) * 3.2 : (Math.random() - 0.5) * 6.8,
       isBlobfish
@@ -322,7 +374,13 @@ export class FishController {
       if (a.frightTimer > 0) a.frightTimer -= safeDt;
 
       // 寻找最近未吃的鱼粮（按前胸重心到嘴尖的实际距离校准）
-      const mouthOffset = a.isBetta ? 0.76 : (a.isBlobfish ? 0.58 : (a.fish.isGlb ? 0.34 : 0.28));
+      const mouthOffset = a.isBetta
+        ? 0.76
+        : (a.isBlobfish
+            ? 0.58
+            : (a.speciesId === 'blueTang'
+                ? 0.54
+                : (a.speciesId === 'clownfish' ? 0.45 : (a.fish.isGlb ? 0.34 : 0.28))));
       _mouthPos.set(
         a.pos.x + Math.cos(a.yaw) * mouthOffset,
         a.pos.y + Math.sin(a.pitch) * mouthOffset,

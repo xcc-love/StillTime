@@ -98,10 +98,7 @@ function renderControls() {
     const item = document.createElement('div');
     item.className = `fish-item ${checked ? 'active' : ''}`;
     item.innerHTML = `
-      <div>
-        <div class="fish-meta-name">${spec.name}</div>
-        <div class="fish-meta-desc">${spec.desc}</div>
-      </div>
+      <div class="fish-meta-name">${spec.name}</div>
       <div class="check-dot">✓</div>
     `;
     item.addEventListener('click', () => {
