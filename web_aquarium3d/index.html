@@ -8,6 +8,29 @@
   <body>
     <div id="aquarium-root"></div>
 
+    <!-- 首屏进入鱼缸 Loading 遮罩（符号小鱼游动动画，斗鱼模型就绪后淡出） -->
+    <div id="aquarium-loader" class="aquarium-loader" aria-live="polite">
+      <div class="loader-stage">
+        <div class="loader-fish-track">
+          <div class="loader-bubbles">
+            <span class="loader-bubble b1"></span>
+            <span class="loader-bubble b2"></span>
+            <span class="loader-bubble b3"></span>
+          </div>
+          <svg class="loader-fish-svg" viewBox="0 0 84 40" width="84" height="40" fill="none" aria-hidden="true">
+            <g class="loader-fish-tail">
+              <path d="M22 20 L6 10 Q11 20 6 30 Z" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" fill="currentColor" fill-opacity="0.14"/>
+            </g>
+            <path d="M22 20 C32 7 58 7 74 20 C58 33 32 33 22 20 Z" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" fill="currentColor" fill-opacity="0.1"/>
+            <path d="M40 12 Q49 4 56 12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+            <path d="M45 22 Q41 25 46 27" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+            <circle cx="62" cy="18" r="2.2" fill="currentColor"/>
+          </svg>
+        </div>
+        <div class="loader-text">鱼儿正在向你游来</div>
+      </div>
+    </div>
+
     <!-- 极简苹果风悬浮控制面板（嵌入 Android App 时可通过 ?embed=1 隐藏） -->
     <button id="panel-toggle" class="glass-btn" aria-label="展开设置">设置鱼缸</button>
 

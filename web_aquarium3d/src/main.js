@@ -6,13 +6,30 @@ import { BETTA_PALETTES, FISH_SPECIES } from './aquarium/FishFactory.js';
 const root = document.getElementById('aquarium-root');
 const aquarium = new AquariumScene(root);
 
-// 默认状态：赛博极黑 + 展示 models/low 下的 4 种 50k 新模型鱼（半月斗鱼 + 黄金神仙鱼 + 蓝吊鱼 + 红绿灯鱼）
+// 默认状态：赛博极黑 + 仅勾选半月斗鱼，待斗鱼加载完成后隐藏首屏 Loading
 const state = {
   background: 'darkVoid',
-  species: ['betta', 'angelfish', 'blueTang', 'neonTetra'],
+  species: ['betta'],
   bettaPalette: 'royalBlue',
   density: 'medium',
 };
+
+const loaderEl = document.getElementById('aquarium-loader');
+const loadingSpecies = new Set();
+let initialReady = false;
+
+aquarium.setLoadingListener(({ speciesId, status }) => {
+  if (status === 'start') {
+    loadingSpecies.add(speciesId);
+  } else {
+    loadingSpecies.delete(speciesId);
+    if (!initialReady && speciesId === 'betta') {
+      initialReady = true;
+      loaderEl?.classList.add('fade-out');
+    }
+  }
+  renderControls();
+});
 
 function applyState() {
   aquarium.setConfig(state);
@@ -91,15 +108,16 @@ function renderControls() {
     bgWrap.appendChild(btn);
   }
 
-  // 2. 鱼种多选列表（至少保留 1 种）
+  // 2. 鱼种多选列表（至少保留 1 种；模型下载加载中在勾选框位置显示旋转 Loading）
   fishWrap.innerHTML = '';
   for (const spec of Object.values(FISH_SPECIES)) {
     const checked = state.species.includes(spec.id);
+    const isLoading = loadingSpecies.has(spec.id);
     const item = document.createElement('div');
     item.className = `fish-item ${checked ? 'active' : ''}`;
     item.innerHTML = `
       <div class="fish-meta-name">${spec.name}</div>
-      <div class="check-dot">✓</div>
+      <div class="check-dot ${isLoading ? 'loading' : ''}">${isLoading ? '' : '✓'}</div>
     `;
     item.addEventListener('click', () => {
       if (checked) {

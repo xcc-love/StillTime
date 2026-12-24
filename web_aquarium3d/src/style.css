@@ -220,6 +220,157 @@ canvas {
   color: #fff;
 }
 
+.fish-item .check-dot.loading {
+  border-color: rgba(10, 132, 255, 0.28);
+  border-top-color: #4cc2ff;
+  background: transparent;
+  color: transparent;
+  animation: dot-spin 0.78s linear infinite;
+}
+
+@keyframes dot-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* 首屏全屏 Loading 遮罩与符号小鱼游动动画 */
+.aquarium-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 50% 42%, rgba(7, 24, 42, 0.94) 0%, rgba(2, 5, 10, 0.98) 72%);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  transition: opacity 0.55s ease, visibility 0.55s ease;
+}
+
+.aquarium-loader.fade-out {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.loader-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+}
+
+.loader-fish-track {
+  position: relative;
+  width: 140px;
+  height: 54px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: fish-swim-glide 2.6s ease-in-out infinite;
+}
+
+.loader-fish-svg {
+  color: #7ee3ff;
+  filter: drop-shadow(0 0 12px rgba(72, 208, 255, 0.45));
+}
+
+.loader-fish-tail {
+  transform-origin: 22px 20px;
+  animation: fish-tail-wag 0.65s ease-in-out infinite;
+}
+
+.loader-bubbles {
+  position: absolute;
+  right: 16px;
+  top: 12px;
+  width: 24px;
+  height: 28px;
+  pointer-events: none;
+}
+
+.loader-bubble {
+  position: absolute;
+  border-radius: 50%;
+  border: 1.2px solid rgba(138, 232, 255, 0.75);
+  background: rgba(138, 232, 255, 0.14);
+  opacity: 0;
+}
+
+.loader-bubble.b1 {
+  width: 5px;
+  height: 5px;
+  left: 4px;
+  bottom: 2px;
+  animation: bubble-rise 1.9s ease-out infinite;
+}
+
+.loader-bubble.b2 {
+  width: 7px;
+  height: 7px;
+  left: 11px;
+  bottom: 0;
+  animation: bubble-rise 1.9s ease-out 0.6s infinite;
+}
+
+.loader-bubble.b3 {
+  width: 4px;
+  height: 4px;
+  left: 7px;
+  bottom: 4px;
+  animation: bubble-rise 1.9s ease-out 1.2s infinite;
+}
+
+.loader-text {
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 2.2px;
+  color: rgba(224, 246, 255, 0.82);
+  animation: text-breathe 2.2s ease-in-out infinite;
+}
+
+@keyframes fish-swim-glide {
+  0%, 100% {
+    transform: translate(-14px, 3px) rotate(-2deg);
+  }
+  50% {
+    transform: translate(14px, -4px) rotate(2deg);
+  }
+}
+
+@keyframes fish-tail-wag {
+  0%, 100% {
+    transform: scaleX(1) skewY(-8deg);
+  }
+  50% {
+    transform: scaleX(0.84) skewY(8deg);
+  }
+}
+
+@keyframes bubble-rise {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.6);
+  }
+  25% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(6px, -22px) scale(1.15);
+  }
+}
+
+@keyframes text-breathe {
+  0%, 100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 0.98;
+  }
+}
+
 .segmented {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

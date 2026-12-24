@@ -68,550 +68,6 @@ export const FISH_SPECIES = {
 };
 
 /**
- * 构造流线型解剖学 3D 鱼体网格
- * 坐标系约定：鱼头朝 +X，鱼尾朝 -X，鱼背朝 +Y，鱼腹朝 -Y，侧面宽沿 Z 轴
- */
-function buildAnatomicalBodyGeometry({
-  length = 1.15,
-  maxHeight = 0.34,
-  maxWidth = 0.16,
-  bellyBias = -0.02,
-  segmentsX = 28,
-  segmentsR = 20,
-}) {
-  const positions = [];
-  const uvs = [];
-  const indices = [];
-
-  for (let i = 0; i <= segmentsX; i++) {
-    // u = 0 为嘴尖 (+X)，u = 1 为尾柄末端 (-X)
-    const u = i / segmentsX;
-    const x = (0.5 - u) * length;
-
-    // 真实鱼体侧视轮廓：吻部圆润张开，前 32% 处最丰满，随后流线收细至纤细尾柄
-    let hProfile;
-    if (u < 0.32) {
-      hProfile = Math.pow(Math.sin((u / 0.32) * (Math.PI / 2)), 0.72);
-    } else {
-      const t = (u - 0.32) / 0.68;
-      hProfile = Math.pow(Math.cos(t * (Math.PI / 2)), 1.28) * 0.88 + 0.12 * (1 - t);
-    }
-    // 嘴尖闭合成一点
-    if (i === 0) hProfile = 0.015;
-    if (i === segmentsX) hProfile = 0.08;
-
-    // 鱼体横截面厚度轮廓（俯视：鳃部最宽，向尾柄收窄）
-    let wProfile;
-    if (u < 0.28) {
-      wProfile = Math.pow(Math.sin((u / 0.28) * (Math.PI / 2)), 0.78);
-    } else {
-      const t = (u - 0.28) / 0.72;
-      wProfile = Math.pow(1 - t, 1.35) * 0.92 + 0.08;
-    }
-    if (i === 0) wProfile = 0.015;
-
-    const halfH = maxHeight * 0.5 * hProfile;
-    const halfW = maxWidth * 0.5 * wProfile;
-    const yCenter = bellyBias * Math.sin(u * Math.PI);
-
-    for (let j = 0; j <= segmentsR; j++) {
-      const v = j / segmentsR;
-      const theta = v * Math.PI * 2;
-      // 背部略尖、腹部略圆润的真实鱼体截面
-      const cosT = Math.cos(theta);
-      const sinT = Math.sin(theta);
-      const y = yCenter + cosT * halfH;
-      const pinch = cosT > 0 ? 0.88 : 1.0;
-      const z = sinT * halfW * pinch;
-
-      positions.push(x, y, z);
-      // UV 映射：U 从鱼头(0)到鱼尾(1)，V 从鱼背(0)到鱼腹(1)（左右对称映射）
-      const vSym = Math.abs(v - 0.5) * 2.0; // 0=背, 1=腹（实际 cos(0)=+1背, cos(pi)=-1腹）
-      const vBody = 0.5 - cosT * 0.5;
-      uvs.push(u, 1.0 - vBody);
-      void vSym;
-    }
-  }
-
-  const ring = segmentsR + 1;
-  for (let i = 0; i < segmentsX; i++) {
-    for (let j = 0; j < segmentsR; j++) {
-      const a = i * ring + j;
-      const b = (i + 1) * ring + j;
-      const c = (i + 1) * ring + (j + 1);
-      const d = i * ring + (j + 1);
-      indices.push(a, d, b);
-      indices.push(b, d, c);
-    }
-  }
-
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
-  return geo;
-}
-
-/**
- * 构造高细分半月扇形尾鳍（供半月斗鱼丝绸波浪飘动使用）
- */
-function buildBettaFanTailGeometry() {
-  const radialSegs = 22;
-  const arcSegs = 26;
-  const positions = [];
-  const uvs = [];
-  const indices = [];
-
-  const innerR = 0.06;
-  const outerR = 0.92;
-  const rootX = -0.48;
-
-  for (let r = 0; r <= radialSegs; r++) {
-    const u = r / radialSegs; // 0=尾柄根部, 1=飘逸外缘
-    const radius = innerR + (outerR - innerR) * u;
-    for (let a = 0; a <= arcSegs; a++) {
-      const v = a / arcSegs;
-      // 172° 展开的饱满半月扇形，边缘微带自然波浪褶皱
-      const angle = (v - 0.5) * Math.PI * 0.96;
-      const ruffle = Math.sin(v * Math.PI * 10) * 0.032 * u * u;
-      const x = rootX - Math.cos(angle) * radius;
-      const y = Math.sin(angle) * radius * 0.96;
-      const z = ruffle;
-      positions.push(x, y, z);
-      uvs.push(u, v);
-    }
-  }
-
-  const cols = arcSegs + 1;
-  for (let r = 0; r < radialSegs; r++) {
-    for (let a = 0; a < arcSegs; a++) {
-      const p0 = r * cols + a;
-      const p1 = (r + 1) * cols + a;
-      const p2 = (r + 1) * cols + (a + 1);
-      const p3 = r * cols + (a + 1);
-      indices.push(p0, p1, p3);
-      indices.push(p1, p2, p3);
-    }
-  }
-
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
-  return geo;
-}
-
-/**
- * 构造剪刀状分叉尾鳍（红绿灯鱼 / 火焰灯鱼 / 珍珠银鱼）
- */
-function buildForkedTailGeometry(length = 0.42, spread = 0.34) {
-  const segX = 10;
-  const segY = 12;
-  const positions = [];
-  const uvs = [];
-  const indices = [];
-  const rootX = -0.52;
-
-  for (let i = 0; i <= segX; i++) {
-    const u = i / segX;
-    for (let j = 0; j <= segY; j++) {
-      const v = j / segY; // 0=下叶, 0.5=中间凹口, 1=上叶
-      const centered = (v - 0.5) * 2.0; // -1..1
-      // 中间向内凹陷形成真实分叉燕尾
-      const notch = 1.0 - 0.42 * Math.exp(-centered * centered * 6.0);
-      const x = rootX - u * length * notch;
-      const halfSpan = 0.045 + u * spread;
-      const y = centered * halfSpan;
-      positions.push(x, y, 0);
-      uvs.push(u, v);
-    }
-  }
-
-  const cols = segY + 1;
-  for (let i = 0; i < segX; i++) {
-    for (let j = 0; j < segY; j++) {
-      const a = i * cols + j;
-      const b = (i + 1) * cols + j;
-      const c = (i + 1) * cols + (j + 1);
-      const d = i * cols + (j + 1);
-      indices.push(a, b, d);
-      indices.push(b, c, d);
-    }
-  }
-
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
-  return geo;
-}
-
-/**
- * 构造任意轮廓的高细分鳍片（背鳍 / 臀鳍 / 胸鳍）
- */
-function buildCustomFinGeometry(points, subX = 10, subY = 8) {
-  // points: [x0,y0, x1,y1, x2,y2, x3,y3] 四角双线性插值（0=前根, 1=后根, 2=后梢, 3=前梢）
-  const [x0, y0, x1, y1, x2, y2, x3, y3] = points;
-  const positions = [];
-  const uvs = [];
-  const indices = [];
-
-  for (let i = 0; i <= subX; i++) {
-    const u = i / subX;
-    for (let j = 0; j <= subY; j++) {
-      const v = j / subY; // 0=贴身根部, 1=自由外缘
-      const bx = x0 + (x1 - x0) * u;
-      const by = y0 + (y1 - y0) * u;
-      const tx = x3 + (x2 - x3) * u;
-      const ty = y3 + (y2 - y3) * u;
-      // 柔和圆弧外缘
-      const arch = Math.sin(u * Math.PI) * 0.04 * v;
-      const x = bx + (tx - bx) * v;
-      const y = by + (ty - by) * v + (ty >= by ? arch : -arch);
-      const z = Math.sin(u * Math.PI * 5) * 0.012 * v * v;
-      positions.push(x, y, z);
-      uvs.push(u, v);
-    }
-  }
-
-  const cols = subY + 1;
-  for (let i = 0; i < subX; i++) {
-    for (let j = 0; j < subY; j++) {
-      const a = i * cols + j;
-      const b = (i + 1) * cols + j;
-      const c = (i + 1) * cols + (j + 1);
-      const d = i * cols + (j + 1);
-      indices.push(a, b, d);
-      indices.push(b, c, d);
-    }
-  }
-
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
-  return geo;
-}
-
-/**
- * 程序化绘制精细鳞片凹凸贴图（Bump Map）
- */
-function createScaleBumpTexture() {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 256;
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#808080';
-  ctx.fillRect(0, 0, 512, 256);
-
-  const r = 10;
-  for (let row = 0; row < 28; row++) {
-    for (let col = 0; col < 38; col++) {
-      const cx = col * 14 + (row % 2) * 7;
-      const cy = row * 10;
-      const grad = ctx.createRadialGradient(cx - 2, cy, 1, cx, cy, r);
-      grad.addColorStop(0, '#c8c8c8');
-      grad.addColorStop(0.75, '#909090');
-      grad.addColorStop(1, '#585858');
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(cx, cy, r, -Math.PI * 0.55, Math.PI * 0.55);
-      ctx.fill();
-    }
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.needsUpdate = true;
-  return tex;
-}
-
-/**
- * 为每种鱼绘制写实 PBR 颜色贴图 + 自发光贴图 + 鳍片放射条纹贴图
- */
-function createSpeciesTextures(speciesId) {
-  const bodyCanvas = document.createElement('canvas');
-  bodyCanvas.width = 512;
-  bodyCanvas.height = 256;
-  const bCtx = bodyCanvas.getContext('2d');
-
-  const emissiveCanvas = document.createElement('canvas');
-  emissiveCanvas.width = 512;
-  emissiveCanvas.height = 256;
-  const eCtx = emissiveCanvas.getContext('2d');
-  eCtx.fillStyle = '#000000';
-  eCtx.fillRect(0, 0, 512, 256);
-
-  const finCanvas = document.createElement('canvas');
-  finCanvas.width = 512;
-  finCanvas.height = 512;
-  const fCtx = finCanvas.getContext('2d');
-
-  if (speciesId === 'betta') {
-    // 图 1：珍珠白/淡暖肉粉身体，向尾柄柔和过渡青绿微光
-    const bg = bCtx.createLinearGradient(0, 0, 512, 0);
-    bg.addColorStop(0, '#f3dfd6');
-    bg.addColorStop(0.42, '#f5e8de');
-    bg.addColorStop(0.74, '#cbece2');
-    bg.addColorStop(1, '#7ce0dc');
-    bCtx.fillStyle = bg;
-    bCtx.fillRect(0, 0, 512, 256);
-
-    // 轻微粉白鱼鳃红晕
-    const gill = bCtx.createRadialGradient(105, 145, 6, 105, 145, 42);
-    gill.addColorStop(0, 'rgba(235, 140, 148, 0.45)');
-    gill.addColorStop(1, 'rgba(235, 140, 148, 0)');
-    bCtx.fillStyle = gill;
-    bCtx.fillRect(50, 90, 120, 120);
-
-    // 身体尾段微弱自发光
-    const eg = eCtx.createLinearGradient(220, 0, 512, 0);
-    eg.addColorStop(0, '#000000');
-    eg.addColorStop(0.55, '#193538');
-    eg.addColorStop(1, '#2f828a');
-    eCtx.fillStyle = eg;
-    eCtx.fillRect(0, 0, 512, 256);
-
-    // 半月薄纱尾鳍贴图：根部乳黄白 -> 中段梦幻青绿 -> 外缘荧光天蓝 + 细腻放射鳍条
-    const fg = fCtx.createLinearGradient(0, 256, 512, 256);
-    fg.addColorStop(0, 'rgba(248, 224, 198, 0.94)');
-    fg.addColorStop(0.28, 'rgba(155, 240, 212, 0.86)');
-    fg.addColorStop(0.68, 'rgba(66, 206, 255, 0.78)');
-    fg.addColorStop(0.92, 'rgba(110, 232, 255, 0.62)');
-    fg.addColorStop(1, 'rgba(205, 248, 255, 0.08)');
-    fCtx.fillStyle = fg;
-    fCtx.fillRect(0, 0, 512, 512);
-
-    // 细腻丝绸放射鳍条
-    for (let i = 0; i < 68; i++) {
-      const y = (i / 67) * 512;
-      fCtx.strokeStyle = i % 3 === 0 ? 'rgba(255,255,255,0.34)' : 'rgba(20,115,155,0.18)';
-      fCtx.lineWidth = i % 3 === 0 ? 2.2 : 1.4;
-      fCtx.beginPath();
-      fCtx.moveTo(0, y);
-      fCtx.bezierCurveTo(180, y + Math.sin(i) * 4, 340, y - Math.cos(i) * 5, 512, y);
-      fCtx.stroke();
-    }
-  } else if (speciesId === 'neonTetra') {
-    // 图 3：极度写实的红绿灯鱼（顶部橄榄银鳞 + 耀眼电光青蓝霓虹带 + 后下半身鲜红宝石色 + 银白腹）
-    const topGrad = bCtx.createLinearGradient(0, 0, 0, 256);
-    topGrad.addColorStop(0, '#3a4f59');
-    topGrad.addColorStop(0.22, '#8faab3');
-    topGrad.addColorStop(0.45, '#d5e6eb');
-    topGrad.addColorStop(1, '#eef5f7');
-    bCtx.fillStyle = topGrad;
-    bCtx.fillRect(0, 0, 512, 256);
-
-    // 背部银色闪鳞斑点
-    for (let i = 0; i < 240; i++) {
-      const sx = 60 + Math.random() * 380;
-      const sy = 12 + Math.random() * 68;
-      bCtx.fillStyle = Math.random() > 0.4 ? 'rgba(220,240,248,0.55)' : 'rgba(40,65,75,0.45)';
-      bCtx.beginPath();
-      bCtx.arc(sx, sy, 2.2 + Math.random() * 2.5, 0, Math.PI * 2);
-      bCtx.fill();
-    }
-
-    // 标志性电光青蓝霓虹纵带（从眼眶后贯通至尾柄）
-    const neonGrad = bCtx.createLinearGradient(35, 0, 490, 0);
-    neonGrad.addColorStop(0, '#5df4ff');
-    neonGrad.addColorStop(0.55, '#00d8ff');
-    neonGrad.addColorStop(1, '#12a4ff');
-    bCtx.fillStyle = neonGrad;
-    bCtx.beginPath();
-    bCtx.moveTo(28, 108);
-    bCtx.quadraticCurveTo(220, 74, 495, 104);
-    bCtx.lineTo(495, 134);
-    bCtx.quadraticCurveTo(220, 114, 34, 132);
-    bCtx.closePath();
-    bCtx.fill();
-
-    // 后下半身鲜艳红宝石红带（延伸至尾柄）
-    const redGrad = bCtx.createLinearGradient(165, 128, 512, 160);
-    redGrad.addColorStop(0, 'rgba(255, 42, 32, 0)');
-    redGrad.addColorStop(0.18, '#ff2620');
-    redGrad.addColorStop(0.7, '#ff1212');
-    redGrad.addColorStop(1, '#e60e14');
-    bCtx.fillStyle = redGrad;
-    bCtx.beginPath();
-    bCtx.moveTo(165, 132);
-    bCtx.quadraticCurveTo(320, 118, 512, 112);
-    bCtx.lineTo(512, 232);
-    bCtx.quadraticCurveTo(320, 224, 185, 195);
-    bCtx.closePath();
-    bCtx.fill();
-
-    // 霓虹带与红尾自发光贴图（暗黑背景下自带电光质感）
-    eCtx.fillStyle = '#009ec2';
-    eCtx.beginPath();
-    eCtx.moveTo(28, 108);
-    eCtx.quadraticCurveTo(220, 76, 495, 104);
-    eCtx.lineTo(495, 132);
-    eCtx.quadraticCurveTo(220, 114, 34, 130);
-    eCtx.closePath();
-    eCtx.fill();
-
-    eCtx.fillStyle = '#9e1010';
-    eCtx.beginPath();
-    eCtx.moveTo(200, 132);
-    eCtx.quadraticCurveTo(340, 120, 512, 114);
-    eCtx.lineTo(512, 225);
-    eCtx.quadraticCurveTo(340, 215, 215, 185);
-    eCtx.closePath();
-    eCtx.fill();
-
-    // 半透明带红根的燕尾鳍
-    const fg = fCtx.createLinearGradient(0, 256, 512, 256);
-    fg.addColorStop(0, 'rgba(255, 36, 30, 0.82)');
-    fg.addColorStop(0.32, 'rgba(235, 165, 165, 0.42)');
-    fg.addColorStop(0.75, 'rgba(205, 225, 235, 0.25)');
-    fg.addColorStop(1, 'rgba(205, 225, 235, 0.04)');
-    fCtx.fillStyle = fg;
-    fCtx.fillRect(0, 0, 512, 512);
-    for (let i = 0; i < 36; i++) {
-      const y = (i / 35) * 512;
-      fCtx.strokeStyle = 'rgba(255,255,255,0.22)';
-      fCtx.lineWidth = 1.6;
-      fCtx.beginPath();
-      fCtx.moveTo(0, y);
-      fCtx.lineTo(512, y);
-      fCtx.stroke();
-    }
-  } else if (speciesId === 'emberTetra') {
-    // 火焰灯鱼：琥珀橙红通透感
-    const bg = bCtx.createLinearGradient(0, 0, 0, 256);
-    bg.addColorStop(0, '#c43e10');
-    bg.addColorStop(0.4, '#ff6d1f');
-    bg.addColorStop(0.72, '#ff9c42');
-    bg.addColorStop(1, '#ffd9a6');
-    bCtx.fillStyle = bg;
-    bCtx.fillRect(0, 0, 512, 256);
-
-    eCtx.fillStyle = '#5e2208';
-    eCtx.fillRect(0, 40, 512, 160);
-
-    const fg = fCtx.createLinearGradient(0, 256, 512, 256);
-    fg.addColorStop(0, 'rgba(255, 118, 36, 0.82)');
-    fg.addColorStop(0.6, 'rgba(255, 178, 92, 0.42)');
-    fg.addColorStop(1, 'rgba(255, 220, 160, 0.08)');
-    fCtx.fillStyle = fg;
-    fCtx.fillRect(0, 0, 512, 512);
-  } else {
-    // 珍珠银鱼（红鼻剪刀 / 银灯鱼风）
-    const bg = bCtx.createLinearGradient(0, 0, 0, 256);
-    bg.addColorStop(0, '#7c949e');
-    bg.addColorStop(0.38, '#e3eef2');
-    bg.addColorStop(0.72, '#f4f9fb');
-    bg.addColorStop(1, '#cfdce2');
-    bCtx.fillStyle = bg;
-    bCtx.fillRect(0, 0, 512, 256);
-
-    // 吻部淡淡红晕
-    const nose = bCtx.createRadialGradient(45, 130, 8, 55, 130, 75);
-    nose.addColorStop(0, 'rgba(255, 62, 62, 0.92)');
-    nose.addColorStop(1, 'rgba(255, 62, 62, 0)');
-    bCtx.fillStyle = nose;
-    bCtx.fillRect(0, 40, 140, 180);
-
-    eCtx.fillStyle = '#24333b';
-    eCtx.fillRect(40, 60, 440, 130);
-
-    // 标志性黑白条纹透明尾鳍
-    const fg = fCtx.createLinearGradient(0, 256, 512, 256);
-    fg.addColorStop(0, 'rgba(240, 248, 252, 0.72)');
-    fg.addColorStop(0.75, 'rgba(225, 240, 248, 0.35)');
-    fg.addColorStop(1, 'rgba(225, 240, 248, 0.06)');
-    fCtx.fillStyle = fg;
-    fCtx.fillRect(0, 0, 512, 512);
-    // 经典三道黑纹
-    fCtx.fillStyle = 'rgba(22, 28, 34, 0.78)';
-    fCtx.fillRect(40, 232, 420, 48);
-    fCtx.fillRect(80, 96, 360, 34);
-    fCtx.fillRect(80, 382, 360, 34);
-  }
-
-  const bodyTex = new THREE.CanvasTexture(bodyCanvas);
-  bodyTex.colorSpace = THREE.SRGBColorSpace;
-  const emissiveTex = new THREE.CanvasTexture(emissiveCanvas);
-  emissiveTex.colorSpace = THREE.SRGBColorSpace;
-  const finTex = new THREE.CanvasTexture(finCanvas);
-  finTex.colorSpace = THREE.SRGBColorSpace;
-
-  return { bodyTex, emissiveTex, finTex };
-}
-
-/**
- * 为材质注入 GLSL 脊柱相位波浪游动着色器（头部稳定、尾部大幅滞后甩动 + 斗鱼薄纱飘动）
- */
-function injectSwimShader(material, swimUniforms, { isSilkyFin = false, fresnelGlow = false } = {}) {
-  material.onBeforeCompile = (shader) => {
-    shader.uniforms.uSwimPhase = swimUniforms.uSwimPhase;
-    shader.uniforms.uSwimAmp = swimUniforms.uSwimAmp;
-    shader.uniforms.uTurnBend = swimUniforms.uTurnBend;
-    shader.uniforms.uTurnLag = swimUniforms.uTurnLag;
-    shader.uniforms.uMouthOpen = swimUniforms.uMouthOpen;
-    shader.uniforms.uTime = swimUniforms.uTime;
-
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-         uniform float uSwimPhase;
-         uniform float uSwimAmp;
-         uniform float uTurnBend;
-         uniform float uTurnLag;
-         uniform float uMouthOpen;
-         uniform float uTime;
-         varying float vFinEdge;`
-      )
-      .replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-         // 啄食张嘴微动（嘴尖区域）
-         float mouthMask = smoothstep(0.36, 0.54, transformed.x);
-         if (uMouthOpen > 0.001 && mouthMask > 0.001) {
-           float jawDir = transformed.y < 0.0 ? -1.0 : 0.4;
-           transformed.y += jawDir * uMouthOpen * 0.045 * mouthMask;
-           transformed.x += uMouthOpen * 0.025 * mouthMask;
-         }
-         // 沿鱼身 X 轴计算 S 型波浪与相位滞后柔性转向弯曲
-         float tailProgress = clamp((0.46 - transformed.x) / 1.45, 0.0, 1.4);
-         float bendWeight = tailProgress * tailProgress;
-         float primaryWave = sin(uSwimPhase - tailProgress * 5.2) * uSwimAmp * bendWeight;
-         float effTurn = mix(uTurnBend, uTurnLag, clamp(tailProgress * 0.85, 0.0, 1.0));
-         float turnCurve = -effTurn * bendWeight * 0.42;
-         ${
-           isSilkyFin
-             ? `float silkWave = sin(uTime * 2.0 - tailProgress * 4.8 + transformed.y * 4.5) * 0.12 * pow(tailProgress, 1.3);
-                float silkWave2 = cos(uTime * 1.4 + transformed.y * 6.0) * 0.05 * tailProgress;
-                transformed.z += primaryWave + turnCurve + silkWave + silkWave2;
-                vFinEdge = clamp(tailProgress, 0.0, 1.0);`
-             : `transformed.z += primaryWave + turnCurve;
-                vFinEdge = 0.0;`
-         }`
-      );
-
-    if (fresnelGlow) {
-      shader.fragmentShader = shader.fragmentShader
-        .replace(
-          '#include <common>',
-          `#include <common>
-           varying float vFinEdge;`
-        )
-        .replace(
-          '#include <dithering_fragment>',
-          `vec3 viewDir = normalize(vViewPosition);
-           float fresnel = pow(1.0 - abs(dot(normalize(normal), viewDir)), 2.0);
-           gl_FragColor.rgb += vec3(0.18, 0.72, 0.96) * (fresnel * 0.45 + vFinEdge * 0.14);
-           #include <dithering_fragment>`
-        );
-    }
-  };
-}
-
-/**
  * 为写实 .glb 斗鱼模型注入“8 步微元等弧长柔性脊柱 + 全状态 S 型行波 + 上下鱼鳍绸带波”着色器：
  * 1. 鳃盖后方（progress > 0.16）整条鱼躯干与大尾鳍采用 8 步微元等弧长积分，结合前躯干 uTurnBend 与尾部滞后 uTurnLag：
  *    转弯时鱼身柔韧弯出 40°~48° 流线弧度，入弯/出弯自然带出 S 型过渡，且弧长 100% 严格守恒（零拉伸、零剪切）
@@ -1406,16 +862,22 @@ function straightenFishMeshRoot(root) {
 }
 
 /**
- * 3D 写实鱼类工厂（支持真实 .glb 模型预加载 + 程序化模型兜底）
+ * 3D 写实鱼类工厂（纯 .glb 写实模型按需加载与缓存）
  */
 export class FishFactory {
   constructor() {
-    this.bumpTex = createScaleBumpTexture();
-    this.cache = new Map();
     this.glbCache = new Map();
     this.loadingPromises = new Map();
     this.gltfLoader = new GLTFLoader();
     this.bettaPalette = 'royalBlue';
+  }
+
+  isModelLoaded(speciesId) {
+    return this.glbCache.has(speciesId);
+  }
+
+  isModelLoading(speciesId) {
+    return this.loadingPromises.has(speciesId);
   }
 
   setBettaPalette(paletteId) {
@@ -1425,9 +887,15 @@ export class FishFactory {
   }
 
   /**
-   * 按需懒加载指定鱼种的写实 .glb 模型（已缓存或加载中自动去重，就绪后触发回调无缝替换）
+   * 按需懒加载指定鱼种的写实 .glb 模型（已缓存或加载中自动去重）
+   * @param {string[]} speciesIds
+   * @param {Function|{onStart?:Function, onLoaded?:Function, onError?:Function}} callbacks
    */
-  async loadSpeciesModels(speciesIds, onSpeciesReady) {
+  async loadSpeciesModels(speciesIds, callbacks) {
+    const onStart = typeof callbacks === 'object' ? callbacks?.onStart : null;
+    const onLoaded = typeof callbacks === 'function' ? callbacks : callbacks?.onLoaded;
+    const onError = typeof callbacks === 'object' ? callbacks?.onError : null;
+
     const ids = Array.isArray(speciesIds) ? speciesIds : Object.keys(FISH_SPECIES);
     const tasks = ids
       .map((id) => FISH_SPECIES[id])
@@ -1436,6 +904,7 @@ export class FishFactory {
         if (this.glbCache.has(spec.id)) return Promise.resolve();
         if (this.loadingPromises.has(spec.id)) return this.loadingPromises.get(spec.id);
 
+        onStart?.(spec.id);
         const job = (async () => {
           try {
             const gltf = await this.gltfLoader.loadAsync(spec.glbUrl);
@@ -1480,9 +949,10 @@ export class FishFactory {
             };
 
             this.glbCache.set(spec.id, { scene: root, boundsInfo });
-            onSpeciesReady?.(spec.id);
+            onLoaded?.(spec.id);
           } catch (err) {
-            console.warn(`[FishFactory] 加载 ${spec.glbUrl} 失败，已回退程序化模型:`, err);
+            console.warn(`[FishFactory] 加载 ${spec.glbUrl} 失败:`, err);
+            onError?.(spec.id, err);
           } finally {
             this.loadingPromises.delete(spec.id);
           }
@@ -1500,70 +970,6 @@ export class FishFactory {
    */
   async preloadModels(onSpeciesReady) {
     return this.loadSpeciesModels(Object.keys(FISH_SPECIES), onSpeciesReady);
-  }
-
-  _getSpeciesResources(speciesId) {
-    if (this.cache.has(speciesId)) return this.cache.get(speciesId);
-
-    const textures = createSpeciesTextures(speciesId);
-    let bodyGeo;
-    let tailGeo;
-    let dorsalGeo;
-    let analGeo;
-    let pecGeo;
-
-    if (speciesId === 'betta') {
-      bodyGeo = buildAnatomicalBodyGeometry({
-        length: 1.08,
-        maxHeight: 0.3,
-        maxWidth: 0.16,
-        bellyBias: -0.01,
-      });
-      tailGeo = buildBettaFanTailGeometry();
-      // 斗鱼宽大飘逸背鳍
-      dorsalGeo = buildCustomFinGeometry([0.05, 0.11, -0.44, 0.05, -0.68, 0.56, -0.14, 0.48], 14, 10);
-      // 斗鱼修长飘逸臀鳍
-      analGeo = buildCustomFinGeometry([0.08, -0.11, -0.45, -0.05, -0.68, -0.54, -0.06, -0.44], 14, 10);
-      // 透明胸鳍
-      pecGeo = buildCustomFinGeometry([0.16, -0.04, 0.02, -0.06, -0.22, -0.18, -0.06, -0.1], 6, 6);
-    } else if (speciesId === 'neonTetra') {
-      bodyGeo = buildAnatomicalBodyGeometry({
-        length: 1.12,
-        maxHeight: 0.34,
-        maxWidth: 0.15,
-        bellyBias: -0.015,
-      });
-      tailGeo = buildForkedTailGeometry(0.42, 0.32);
-      dorsalGeo = buildCustomFinGeometry([0.04, 0.14, -0.22, 0.1, -0.32, 0.36, -0.08, 0.35], 8, 6);
-      analGeo = buildCustomFinGeometry([-0.08, -0.13, -0.36, -0.07, -0.42, -0.24, -0.16, -0.25], 8, 6);
-      pecGeo = buildCustomFinGeometry([0.18, -0.05, 0.06, -0.07, -0.14, -0.22, 0.02, -0.15], 6, 6);
-    } else if (speciesId === 'emberTetra') {
-      bodyGeo = buildAnatomicalBodyGeometry({
-        length: 1.02,
-        maxHeight: 0.36,
-        maxWidth: 0.15,
-        bellyBias: -0.02,
-      });
-      tailGeo = buildForkedTailGeometry(0.36, 0.28);
-      dorsalGeo = buildCustomFinGeometry([0.05, 0.15, -0.18, 0.11, -0.26, 0.35, -0.04, 0.34], 8, 6);
-      analGeo = buildCustomFinGeometry([-0.05, -0.14, -0.34, -0.08, -0.4, -0.24, -0.12, -0.24], 8, 6);
-      pecGeo = buildCustomFinGeometry([0.16, -0.06, 0.04, -0.08, -0.12, -0.2, 0.02, -0.14], 6, 6);
-    } else {
-      bodyGeo = buildAnatomicalBodyGeometry({
-        length: 1.18,
-        maxHeight: 0.3,
-        maxWidth: 0.14,
-        bellyBias: -0.01,
-      });
-      tailGeo = buildForkedTailGeometry(0.44, 0.32);
-      dorsalGeo = buildCustomFinGeometry([0.04, 0.13, -0.2, 0.09, -0.28, 0.32, -0.06, 0.31], 8, 6);
-      analGeo = buildCustomFinGeometry([-0.08, -0.11, -0.35, -0.06, -0.4, -0.21, -0.14, -0.21], 8, 6);
-      pecGeo = buildCustomFinGeometry([0.18, -0.04, 0.06, -0.06, -0.14, -0.2, 0.02, -0.13], 6, 6);
-    }
-
-    const res = { ...textures, bodyGeo, tailGeo, dorsalGeo, analGeo, pecGeo };
-    this.cache.set(speciesId, res);
-    return res;
   }
 
   /**
@@ -1659,122 +1065,10 @@ export class FishFactory {
       };
     }
 
-    const res = this._getSpeciesResources(spec.id);
-
-    const isBetta = spec.id === 'betta';
-
-    // 1. 鱼身 PBR 材质
-    const bodyMat = new THREE.MeshStandardMaterial({
-      map: res.bodyTex,
-      emissive: new THREE.Color(0xffffff),
-      emissiveMap: res.emissiveTex,
-      emissiveIntensity: spec.id === 'neonTetra' ? 0.95 : (isBetta ? 0.55 : 0.35),
-      bumpMap: this.bumpTex,
-      bumpScale: isBetta ? 0.008 : 0.016,
-      roughness: spec.id === 'neonTetra' ? 0.24 : 0.32,
-      metalness: spec.id === 'neonTetra' ? 0.42 : (spec.id === 'silverTip' ? 0.48 : 0.14),
-    });
-    injectSwimShader(bodyMat, swimUniforms);
-
-    // 2. 鱼鳍半透明材质（斗鱼开启丝绸软体波浪 + 边缘菲涅尔发光）
-    const finMat = new THREE.MeshStandardMaterial({
-      map: res.finTex,
-      emissive: new THREE.Color(isBetta ? 0x3ec8e8 : 0x222222),
-      emissiveIntensity: isBetta ? 0.38 : 0.12,
-      transparent: true,
-      opacity: isBetta ? 0.92 : 0.82,
-      roughness: 0.28,
-      metalness: 0.08,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    });
-    injectSwimShader(finMat, swimUniforms, {
-      isSilkyFin: isBetta,
-      fresnelGlow: isBetta,
-    });
-
-    const group = new THREE.Group();
-    const bodyMesh = new THREE.Mesh(res.bodyGeo, bodyMat);
-    const tailMesh = new THREE.Mesh(res.tailGeo, finMat);
-    const dorsalMesh = new THREE.Mesh(res.dorsalGeo, finMat);
-    const analMesh = new THREE.Mesh(res.analGeo, finMat);
-
-    // 左右透明胸鳍（独立挂载以便游动时像划桨一样微摆）
-    const pecMat = new THREE.MeshStandardMaterial({
-      color: isBetta ? 0xd9f7ff : 0xd8ecf5,
-      transparent: true,
-      opacity: 0.36,
-      roughness: 0.2,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    });
-    const leftPec = new THREE.Mesh(res.pecGeo, pecMat);
-    leftPec.position.set(0, 0, 0.055);
-    leftPec.rotation.y = 0.42;
-    const rightPec = new THREE.Mesh(res.pecGeo, pecMat);
-    rightPec.position.set(0, 0, -0.055);
-    rightPec.rotation.y = -0.42;
-
-    // 3. 立体双层大眼（虹膜金属环 + 深黑瞳孔 + 角膜反光点）
-    const eyeRadius = spec.id === 'neonTetra' ? 0.058 : (isBetta ? 0.044 : 0.05);
-    const eyeGeo = new THREE.SphereGeometry(eyeRadius, 14, 12);
-    const irisColor = spec.id === 'neonTetra' ? 0x3bf0ff : (isBetta ? 0x283440 : 0xdbe9f0);
-    const irisMat = new THREE.MeshStandardMaterial({
-      color: irisColor,
-      emissive: new THREE.Color(spec.id === 'neonTetra' ? 0x1ac8e0 : 0x000000),
-      emissiveIntensity: 0.65,
-      roughness: 0.12,
-      metalness: 0.35,
-    });
-    const pupilGeo = new THREE.SphereGeometry(eyeRadius * 0.62, 10, 10);
-    const pupilMat = new THREE.MeshStandardMaterial({
-      color: 0x05070a,
-      roughness: 0.05,
-      metalness: 0.1,
-    });
-
-    const eyeX = isBetta ? 0.37 : 0.38;
-    const eyeY = isBetta ? 0.035 : 0.032;
-    const eyeZ = isBetta ? 0.048 : 0.046;
-    for (const side of [-1, 1]) {
-      const eyeGroup = new THREE.Group();
-      eyeGroup.position.set(eyeX, eyeY, side * eyeZ);
-      const iris = new THREE.Mesh(eyeGeo, irisMat);
-      const pupil = new THREE.Mesh(pupilGeo, pupilMat);
-      pupil.position.set(eyeRadius * 0.25, 0, side * eyeRadius * 0.56);
-      eyeGroup.add(iris, pupil);
-      group.add(eyeGroup);
-    }
-
-    group.add(bodyMesh, tailMesh, dorsalMesh, analMesh, leftPec, rightPec);
-
-    const finalScale = spec.baseScale * scaleJitter;
-    group.scale.setScalar(finalScale);
-
-    return {
-      speciesId: spec.id,
-      mesh: group,
-      leftPec,
-      rightPec,
-      swimUniforms,
-      materials: [bodyMat, finMat, pecMat, irisMat, pupilMat],
-      extraGeos: [eyeGeo, pupilGeo],
-    };
+    return null;
   }
 
   dispose() {
-    this.bumpTex.dispose();
-    for (const res of this.cache.values()) {
-      res.bodyTex.dispose();
-      res.emissiveTex.dispose();
-      res.finTex.dispose();
-      res.bodyGeo.dispose();
-      res.tailGeo.dispose();
-      res.dorsalGeo.dispose();
-      res.analGeo.dispose();
-      res.pecGeo.dispose();
-    }
-    this.cache.clear();
     for (const { scene } of this.glbCache.values()) {
       scene.traverse((obj) => {
         if (!obj.isMesh) return;

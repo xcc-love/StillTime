@@ -268,10 +268,13 @@ export class FishController {
     this.agents = kept;
 
     for (const id of activeIds) {
+      // 未加载完成真实 .glb 模型前不生成任何程序化占位鱼，等模型就绪后直接游入鱼缸
+      if (!this.factory.isModelLoaded(id)) continue;
       const target = targetCounts[id];
       let cur = currentCounts[id] || 0;
       while (cur < target) {
-        this.agents.push(this._spawnAgent(id));
+        const agent = this._spawnAgent(id);
+        if (agent) this.agents.push(agent);
         cur++;
       }
     }
@@ -305,6 +308,7 @@ export class FishController {
     const isSolitary = isBetta || isBlobfish;
     const scaleJitter = isSolitary ? 1.0 : 0.86 + Math.random() * 0.26;
     const fish = this.factory.createFish(speciesId, scaleJitter);
+    if (!fish) return null;
 
     const cruiseDir = Math.random() > 0.5 ? 1 : -1;
     // 默认按物种错开前后景深与上下层次，减少初生重叠

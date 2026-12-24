@@ -45,6 +45,7 @@ export class AquariumScene {
     this.bgManager = new AquariumBackgroundManager(this.scene);
     this.fishFactory = new FishFactory();
     this.fishController = new FishController(this.scene, this.fishFactory);
+    this._loadingListener = null;
     this._syncFishViewportBounds();
 
     // 4. 写实不规则鱼粮碎粒与入水 3D 折射微气泡簇
@@ -62,6 +63,13 @@ export class AquariumScene {
   }
 
   /**
+   * 注册模型加载状态监听器：({ speciesId, status: 'start' | 'loaded' | 'error' })
+   */
+  setLoadingListener(fn) {
+    this._loadingListener = fn;
+  }
+
+  /**
    * 外部统一配置入口（前端调试面板与未来 Android WebView 均调用此方法）
    */
   setConfig({ background, species, density, bettaPalette }) {
@@ -72,11 +80,21 @@ export class AquariumScene {
       this.fishController.setBettaPalette(bettaPalette);
     }
     if (species || density) {
-      this._lastSpecies = species || this._lastSpecies || ['betta', 'neonTetra'];
+      this._lastSpecies = species || this._lastSpecies || ['betta'];
       this._lastDensity = density || this._lastDensity || 'medium';
       this.fishController.syncFish(this._lastSpecies, this._lastDensity);
-      this.fishFactory.loadSpeciesModels(this._lastSpecies, (speciesId) => {
-        this.fishController.refreshSpecies(speciesId);
+      this.fishFactory.loadSpeciesModels(this._lastSpecies, {
+        onStart: (speciesId) => {
+          this._loadingListener?.({ speciesId, status: 'start' });
+        },
+        onLoaded: (speciesId) => {
+          // 真实 .glb 就绪后立刻按最新勾选配置同步游入鱼缸
+          this.fishController.syncFish(this._lastSpecies, this._lastDensity);
+          this._loadingListener?.({ speciesId, status: 'loaded' });
+        },
+        onError: (speciesId) => {
+          this._loadingListener?.({ speciesId, status: 'error' });
+        },
       });
     }
   }
