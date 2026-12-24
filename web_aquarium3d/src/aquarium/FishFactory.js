@@ -38,8 +38,8 @@ export const FISH_SPECIES = {
   angelfish: {
     id: 'angelfish',
     name: '黄金神仙鱼',
-    baseScale: 0.85,
-    glbScale: 1.95,
+    baseScale: 0.72,
+    glbScale: 1.35,
     glbUrl: './models/low/Gold_Angelfish.glb',
     glbStraighten: true,
     solitary: false,
@@ -48,8 +48,8 @@ export const FISH_SPECIES = {
   blueTang: {
     id: 'blueTang',
     name: '蓝吊鱼',
-    baseScale: 0.78,
-    glbScale: 1.55,
+    baseScale: 0.65,
+    glbScale: 1.15,
     glbUrl: './models/low/landiao.glb',
     solitary: false,
     defaultCount: { low: 1, medium: 2, high: 3 },
@@ -93,6 +93,8 @@ function injectGlbBettaShader(material, swimUniforms, boundsInfo) {
       .replace(
         '#include <common>',
         `#include <common>
+         attribute float aJawWeight;
+         attribute float aMouthInner;
          uniform float uSwimPhase;
          uniform float uSwimAmp;
          uniform float uTurnBend;
@@ -104,7 +106,8 @@ function injectGlbBettaShader(material, swimUniforms, boundsInfo) {
          uniform float uTailX;
          uniform float uHalfHeight;
          varying float vFinMask;
-         varying float vMouthCavity;
+         varying float vMouthOpenAmt;
+         varying float vMouthInner;
          varying float vProgress;
          varying float vLocalY;
          varying float vLocalZ;
@@ -154,34 +157,22 @@ function injectGlbBettaShader(material, swimUniforms, boundsInfo) {
          float breathMouth = pow(0.5 - 0.5 * cos(breathCycle), 1.5);
          float breathGill = pow(0.5 - 0.5 * cos(breathCycle - 1.65), 1.5);
 
-         // 0a. 斗鱼上位口（对齐 low/Halfmoon_Betta_Fish.glb 实测斜向嘴缝）下唇上下开合 + 口腔开口内凹
-         float totalMouth = clamp(breathMouth * 0.38 + uMouthOpen * 1.0, 0.0, 1.25);
-         float cleftY = 0.017 - 0.72 * progress;
-         float signedCleft = transformed.y - cleftY;
-         float frontMouthMask = 1.0 - smoothstep(0.022, 0.036, progress);
-         float lowerLipSelect = 1.0 - smoothstep(-0.0032, 0.0012, signedCleft);
-         float chinBottomFade = smoothstep(-0.046, -0.024, transformed.y);
-         float lowerLipMask = frontMouthMask * lowerLipSelect * chinBottomFade;
+         // 0a. 斗鱼上位口真实分离张合：加载期已物理切除上下唇之间的 22 个粘连三角形并内折为水密口腔袋，
+         // 此处直接按精确预计算的 aJawWeight 驱动整块下嘴唇绕嘴角关节干净利落地旋转张开，彻底零粘连！
+         float totalMouth = clamp(breathMouth * (0.72 + 0.14 * speedNorm) + uMouthOpen * 0.95, 0.0, 1.28);
+         vMouthOpenAmt = totalMouth;
+         vMouthInner = aMouthInner;
 
-         float seamBand = (1.0 - smoothstep(0.0, 0.0042, abs(signedCleft))) *
-                          smoothstep(0.003, 0.008, progress) *
-                          (1.0 - smoothstep(0.022, 0.030, progress));
-         vMouthCavity = seamBand * clamp(totalMouth * 0.95, 0.0, 1.0);
-
-         if (totalMouth > 0.001 && lowerLipMask > 0.001) {
-           float hingeX = uHeadX - len * 0.028;
-           float hingeY = -0.003;
+         if (totalMouth > 0.001 && aJawWeight > 0.001) {
+           float hingeX = uHeadX - len * 0.025;
+           float hingeY = 0.003;
            float dxM = transformed.x - hingeX;
            float dyM = transformed.y - hingeY;
-           float openAngle = -totalMouth * 0.42 * lowerLipMask;
+           float openAngle = -totalMouth * 0.36 * aJawWeight;
            float cm = cos(openAngle);
            float sm = sin(openAngle);
            transformed.x = hingeX + dxM * cm - dyM * sm;
-           transformed.y = hingeY + dxM * sm + dyM * cm - totalMouth * 0.007 * lowerLipMask;
-         }
-         if (vMouthCavity > 0.01) {
-           transformed.z *= (1.0 - 0.36 * vMouthCavity);
-           transformed.x -= 0.005 * vMouthCavity;
+           transformed.y = hingeY + dxM * sm + dyM * cm;
          }
 
          // 0b. 两侧鳃盖柔顺呼吸微鼓
@@ -279,7 +270,8 @@ function injectGlbBettaShader(material, swimUniforms, boundsInfo) {
         `#include <common>
          uniform float uBettaPalette;
          varying float vFinMask;
-         varying float vMouthCavity;
+         varying float vMouthOpenAmt;
+         varying float vMouthInner;
          varying float vProgress;
          varying float vLocalY;
          varying float vLocalZ;`
@@ -287,11 +279,16 @@ function injectGlbBettaShader(material, swimUniforms, boundsInfo) {
       .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
+         float bettaMouthHole = 0.0;
          {
            // 基于解剖分区与原贴图微结构明暗，执行物理级真实活体反照率重映射（消除强光 ACES 冲白，100% 保留鳞片网纹、黑瞳与放射鳍条）
            float p = clamp(vProgress, 0.0, 1.0);
            float ly = vLocalY;
            float az = abs(vLocalZ);
+
+           // 仅对内折进咽喉深处的口腔内袋面片平滑压暗吸光，外露上下嘴唇 aMouthInner=0 保持 100% 原色不沾黑
+           float mAmt = clamp(vMouthOpenAmt, 0.0, 1.0);
+           bettaMouthHole = clamp(smoothstep(0.08, 0.72, vMouthInner) * smoothstep(0.04, 0.24, mAmt), 0.0, 1.0);
 
            float topBody = p < 0.32 ? 0.155 : (0.142 - 0.088 * clamp((p - 0.32) / 0.32, 0.0, 1.0));
            float botBody = p < 0.16 ? -0.105 : (-0.106 + 0.052 * clamp((p - 0.16) / 0.48, 0.0, 1.0));
@@ -359,7 +356,14 @@ function injectGlbBettaShader(material, swimUniforms, boundsInfo) {
 
            vec3 naturalAlbedo = mix(bodyCol, finCol * rimDark, isFin) * detail;
            diffuseColor.rgb = mix(naturalAlbedo, diffuseColor.rgb * 0.28, eyeMask);
+           // 嘴缝凹谷内壁随张嘴自然压暗，与自身品种色调柔和融合
+           diffuseColor.rgb *= (1.0 - 0.84 * bettaMouthHole);
          }`
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        `#include <roughnessmap_fragment>
+         roughnessFactor = mix(roughnessFactor, 1.0, bettaMouthHole);`
       )
       .replace(
         '#include <dithering_fragment>',
@@ -369,9 +373,9 @@ function injectGlbBettaShader(material, swimUniforms, boundsInfo) {
            ? vec3(0.06, 0.18, 0.26)
            : vec3(0.18, 0.28, 0.33);
          float rimStrength = uBettaPalette < 0.5 ? 0.16 : 0.22;
-         gl_FragColor.rgb += rimTint * (fresnel * rimStrength * vFinMask);
-         if (vMouthCavity > 0.01) {
-           gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.05, 0.022, 0.026), clamp(vMouthCavity * 0.92, 0.0, 0.92));
+         gl_FragColor.rgb += rimTint * (fresnel * rimStrength * vFinMask * (1.0 - bettaMouthHole));
+         if (bettaMouthHole > 0.01) {
+           gl_FragColor.rgb *= (1.0 - 0.72 * bettaMouthHole);
          }
          #include <dithering_fragment>`
       );
@@ -411,17 +415,10 @@ const SMALL_FISH_ANATOMY = {
   },
   blueTang: {
     mouth: [-0.054, 0.038, 0.036, 3.2],
-    gill: [0.255, 0.12, 0.016], gillY: [-0.130, 0.090],
-    pec: [0.290, 0.400, 0.56, 4.6], pecYZ: [-0.125, 0.085, 0.066, 0.074],
+    gill: [0.255, 0.12, 0.013], gillY: [-0.120, 0.085],
+    pec: [0.295, 0.405, 0.020, 5.2], pecYZ: [-0.120, 0.080, 0.066, 0.078],
     dorsal: [0.12, 0.64, 0.210, 0.170], anal: [0.15, 0.64, -0.210, -0.170], finH: [0.060, 0.055],
-    style: [0.62, 1.0],
-  },
-  angelfish: {
-    mouth: [0.056, 0.048, 0.042, 3.0],
-    gill: [0.245, 0.12, 0.017], gillY: [-0.120, 0.120],
-    pec: [0.280, 0.435, 0.54, 4.2], pecYZ: [-0.145, 0.085, 0.078, 0.090],
-    dorsal: [0.28, 0.85, 0.175, 0.155], anal: [0.26, 0.88, -0.155, -0.135], finH: [0.350, 0.370],
-    style: [0.55, 1.0],
+    style: [0.68, 1.0],
   },
 };
 
@@ -481,7 +478,6 @@ function injectGlbTetraShader(material, swimUniforms, boundsInfo, speciesId) {
          uniform vec2 uFinH;
          uniform vec2 uStyle;
          varying float vMouthCavity;
-         varying float vGillSlit;
 
          float evalTetraSpineTheta(float u) {
            float effTurn = mix(uTurnBend, uTurnLag, smoothstep(0.18, 0.86, u));
@@ -522,10 +518,10 @@ function injectGlbTetraShader(material, swimUniforms, boundsInfo, speciesId) {
 
          // 0. 呼吸节律：张嘴进水 -> 闭嘴同时掀开鳃盖排水（错相约 110°）
          float breathCycle = uTime * uMouth.w;
-         float breathMouth = pow(0.5 - 0.5 * cos(breathCycle), 1.6);
+         float breathMouth = pow(0.5 - 0.5 * cos(breathCycle), 1.5);
          float breathGill = pow(0.5 - 0.5 * cos(breathCycle - 1.9), 1.6);
-         float mouthOpenAmt = clamp(breathMouth * 0.32 + uMouthOpen, 0.0, 1.2);
-         float gillOpenAmt = clamp(breathGill * 0.75 + uMouthOpen * 0.55, 0.0, 1.3);
+         float mouthOpenAmt = clamp(breathMouth * (0.72 + 0.18 * speedNorm) + uMouthOpen, 0.0, 1.35);
+         float gillOpenAmt = clamp(breathGill * 0.78 + uMouthOpen * 0.55, 0.0, 1.3);
 
          // 1. 下颌绕嘴角铰链旋转开合（只动嘴缝以下的下颌，上唇与眼睛保持不动）
          float mouthY = uMouth.x;
@@ -535,60 +531,52 @@ function injectGlbTetraShader(material, swimUniforms, boundsInfo, speciesId) {
          float belowCleft = 1.0 - smoothstep(mouthY - 0.004, mouthY + 0.002, transformed.y);
          float chinFade = smoothstep(mouthY - jawDepth, mouthY - jawDepth * 0.45, transformed.y);
          float jawMask = jawFront * belowCleft * chinFade;
-         float seam = (1.0 - smoothstep(0.0, 0.007, abs(transformed.y - mouthY))) *
+         float seam = (1.0 - smoothstep(0.0, 0.0095, abs(transformed.y - mouthY))) *
                       (1.0 - smoothstep(hingeP * 0.65, hingeP, progress));
          vMouthCavity = seam * clamp(mouthOpenAmt * 1.1, 0.0, 1.0);
          if (mouthOpenAmt > 0.001 && jawMask > 0.001) {
            float hingeX = uHeadX - len * hingeP;
            float dxM = transformed.x - hingeX;
            float dyM = transformed.y - mouthY;
-           float ang = -mouthOpenAmt * 0.42 * jawMask;
+           float ang = -mouthOpenAmt * 0.60 * jawMask;
            float cm = cos(ang);
            float sm = sin(ang);
            transformed.x = hingeX + dxM * cm - dyM * sm;
-           transformed.y = mouthY + dxM * sm + dyM * cm;
+           transformed.y = mouthY + dxM * sm + dyM * cm - mouthOpenAmt * 0.009 * jawMask;
          }
          if (vMouthCavity > 0.01) {
            transformed.z *= 1.0 - 0.30 * vMouthCavity;
          }
 
-         // 2. 鳃盖：以前缘为轴向外掀开，越靠近后缘掀得越高
-         float gillEdge = uGill.x;
-         float bodySurf = smoothstep(uPecYZ.z * 0.50, uPecYZ.z * 0.78, absZ);
-         float gillY = smoothstep(uGillY.x, uGillY.x + 0.03, transformed.y) *
-                       (1.0 - smoothstep(uGillY.y - 0.03, uGillY.y, transformed.y));
-         float gillRamp = smoothstep(gillEdge - uGill.y, gillEdge - 0.010, progress) *
-                          (1.0 - smoothstep(gillEdge - 0.003, gillEdge + 0.010, progress));
+         // 2. 鳃盖：沿真实的向后凸出半月圆弧轮廓柔和微鼓（彻底告别生硬垂直竖线）
+         float gillCenterY = 0.5 * (uGillY.x + uGillY.y);
+         float gillHalfH = max(0.5 * (uGillY.y - uGillY.x), 0.02);
+         float normGY = clamp((transformed.y - gillCenterY) / gillHalfH, -1.0, 1.0);
+         float gillArcEdge = uGill.x + 0.020 * (1.0 - normGY * normGY);
+         float bodySurf = smoothstep(uPecYZ.z * 0.52, uPecYZ.z * 0.82, absZ);
+         float gillY = 1.0 - smoothstep(0.65, 1.0, abs(normGY));
+         float gillRamp = smoothstep(gillArcEdge - uGill.y, gillArcEdge - 0.018, progress) *
+                          (1.0 - smoothstep(gillArcEdge - 0.004, gillArcEdge + 0.024, progress));
          float gillMask = gillRamp * gillY * bodySurf;
          if (gillMask > 0.001) {
            transformed.z += side * gillOpenAmt * uGill.z * gillMask;
-           transformed.x -= gillOpenAmt * uGill.z * 0.35 * gillMask;
+           transformed.x -= gillOpenAmt * uGill.z * 0.25 * gillMask;
          }
-         vGillSlit = (1.0 - smoothstep(0.0, 0.012, abs(progress - gillEdge))) * gillY * bodySurf * gillOpenAmt;
 
-         // 3. 胸鳍：仅选中伸出躯干包络之外的鳍面，绕鳍根竖直铰链整片旋转划水（左右镜像同步）
-         float pecSpan = smoothstep(uPec.x - 0.010, uPec.x + 0.015, progress) *
-                         (1.0 - smoothstep(uPec.y - 0.015, uPec.y + 0.010, progress));
-         float pecYMask = smoothstep(uPecYZ.x, uPecYZ.x + 0.018, transformed.y) *
-                          (1.0 - smoothstep(uPecYZ.y - 0.018, uPecYZ.y, transformed.y));
+         // 3. 胸鳍：前端鳍根零位移贴合躯干，仅向后外凸的鳍叶末梢做柔和划水波动，任何视角绝不拉扯鱼鳞表皮
+         float pecTip = smoothstep(uPec.x, mix(uPec.x, uPec.y, 0.72), progress) *
+                        (1.0 - smoothstep(uPec.y - 0.010, uPec.y + 0.018, progress));
+         float pecYMask = smoothstep(uPecYZ.x, uPecYZ.x + 0.022, transformed.y) *
+                          (1.0 - smoothstep(uPecYZ.y - 0.022, uPecYZ.y, transformed.y));
          float pecOut = smoothstep(uPecYZ.z, uPecYZ.w, absZ);
-         float pecMask = pecSpan * pecYMask * pecOut;
+         float pecMask = pecTip * pecYMask * pecOut;
          if (pecMask > 0.001) {
-           float beat = sin(uTime * uPec.w);
-           // 划水型：巡游持续有力划动、越快越大；尾鳍推进型：悬停轻扇、蹿游贴身收拢
-           float activity = mix(1.0 - speedNorm * 0.75, 0.60 + speedNorm * 0.40, uStyle.y);
-           float phi = uPec.z * activity * (0.30 + 0.70 * beat);
-           float rootX = uHeadX - len * uPec.x;
-           float d = rootX - transformed.x;
-           float l = absZ - uPecYZ.z;
-           float cphi = cos(phi);
-           float sphi = sin(phi);
-           float lNew = l * cphi + d * sphi;
-           float dNew = d * cphi - l * sphi;
-           transformed.x = mix(transformed.x, rootX - dNew, pecMask);
-           transformed.z = mix(transformed.z, side * (uPecYZ.z + max(lNew, 0.0)), pecMask);
-           // 划水时鳍面轻微上下扭转（羽化），更像真实的桨式划水
-           transformed.y += d * 0.22 * cos(uTime * uPec.w) * uPec.z * activity * pecMask;
+           float beat = sin(uTime * uPec.w - progress * 5.0);
+           float activity = mix(1.0 - speedNorm * 0.72, 0.62 + speedNorm * 0.38, uStyle.y);
+           float ampZ = mix(0.014, 0.022, uStyle.y) * activity;
+           transformed.z += side * (ampZ * beat + ampZ * 0.28) * pecMask;
+           transformed.x += ampZ * 0.55 * cos(uTime * uPec.w) * pecMask;
+           transformed.y += ampZ * 0.32 * beat * pecMask;
          }
 
          // 4. 背鳍 / 臀鳍：按实测鳍根高度精准分离，绝不卷入鱼背与鱼腹肉身
@@ -641,16 +629,211 @@ function injectGlbTetraShader(material, swimUniforms, boundsInfo, speciesId) {
       .replace(
         '#include <common>',
         `#include <common>
-         varying float vMouthCavity;
-         varying float vGillSlit;`
+         varying float vMouthCavity;`
       )
       .replace(
         '#include <dithering_fragment>',
-        `// 张嘴时嘴缝处显出深色口腔，鳃盖掀开时后缘显出鳃裂阴影，闭合时完全恢复原贴图
+        `// 张嘴时嘴缝处显出深色口腔，闭合时完全恢复原贴图
          if (vMouthCavity > 0.01) {
            gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.06, 0.03, 0.03), clamp(vMouthCavity * 0.9, 0.0, 0.9));
          }
-         gl_FragColor.rgb *= 1.0 - clamp(vGillSlit * 0.45, 0.0, 0.45);
+         #include <dithering_fragment>`
+      );
+  };
+}
+
+/**
+ * 为写实 .glb 黄金神仙鱼（Gold_Angelfish.glb）注入高帆圆盘慈鲷专属解剖游动着色器：
+ * 1. 严格保护菱形圆盘躯干鱼鳞零拉扯，鳃盖沿真实半月形圆弧柔和呼吸起伏（彻底消除垂直竖线）
+ * 2. 两侧胸鳍采用贴根渐强柔性水波轻划（前端鳍根零位移无缝衔接躯干，任何视角都不扯鱼鳞表皮）
+ * 3. 高挑帆状背鳍、修长臀鳍与胸下双长腹鳍丝各自呈现柔美连绵的丝带 S 型流波
+ * 4. 6 步微元等弧长柔性脊柱积分 + 全程连续 S 型燕尾推进波，向前游动、悬停、转身均灵动优雅零僵硬
+ */
+function injectGlbAngelfishShader(material, swimUniforms, boundsInfo) {
+  material.side = THREE.DoubleSide;
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uSwimPhase = swimUniforms.uSwimPhase;
+    shader.uniforms.uSwimAmp = swimUniforms.uSwimAmp;
+    shader.uniforms.uTurnBend = swimUniforms.uTurnBend;
+    shader.uniforms.uTurnLag = swimUniforms.uTurnLag;
+    shader.uniforms.uMouthOpen = swimUniforms.uMouthOpen;
+    shader.uniforms.uSpeed = swimUniforms.uSpeed;
+    shader.uniforms.uTime = swimUniforms.uTime;
+    shader.uniforms.uHeadX = { value: boundsInfo.headX };
+    shader.uniforms.uTailX = { value: boundsInfo.tailX };
+
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+         uniform float uSwimPhase;
+         uniform float uSwimAmp;
+         uniform float uTurnBend;
+         uniform float uTurnLag;
+         uniform float uMouthOpen;
+         uniform float uSpeed;
+         uniform float uTime;
+         uniform float uHeadX;
+         uniform float uTailX;
+         varying float vMouthCavity;
+
+         float evalAngelSpineTheta(float u) {
+           float effTurn = mix(uTurnBend, uTurnLag, smoothstep(0.20, 0.85, u));
+           float thTurn = -effTurn * 0.82 * pow(u, 1.18);
+           // 圆盘前胸端庄稳重，尾柄与后方燕尾鳍（u > 0.45）在游动、悬停、转身全程保持清晰丝滑的 S 型推进摆动
+           float thSwim = uSwimAmp * pow(u, 1.50) * sin(uSwimPhase - 5.6 * u);
+           return clamp(thTurn + thSwim, -1.25, 1.25);
+         }`
+      )
+      .replace(
+        '#include <beginnormal_vertex>',
+        `#include <beginnormal_vertex>
+         {
+           float lenN = max(uHeadX - uTailX, 0.001);
+           float pivotXN = uHeadX - lenN * 0.22;
+           if (position.x < pivotXN) {
+             float spineFlexLenN = max(lenN * 0.78, 0.1);
+             float uEndN = clamp((pivotXN - position.x) / spineFlexLenN, 0.0, 1.05);
+             float thN = evalAngelSpineTheta(uEndN);
+             float cN = cos(thN);
+             float sN = sin(thN);
+             objectNormal.xyz = vec3(
+               objectNormal.x * cN + objectNormal.z * sN,
+               objectNormal.y,
+               -objectNormal.x * sN + objectNormal.z * cN
+             );
+           }
+         }`
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+         float len = max(uHeadX - uTailX, 0.001);
+         float progress = clamp((uHeadX - transformed.x) / len, 0.0, 1.0);
+         float absZ = abs(transformed.z);
+         float side = transformed.z >= 0.0 ? 1.0 : -1.0;
+         float speedNorm = clamp(uSpeed / 0.55, 0.0, 1.0);
+
+         // 0. 从容优雅的慢呼吸节律（约 2.8 秒/次，嘴唇与圆弧鳃盖错相呼吸）
+         float breathCycle = uTime * 2.25;
+         float breathMouth = pow(0.5 - 0.5 * cos(breathCycle), 1.45);
+         float breathGill = pow(0.5 - 0.5 * cos(breathCycle - 1.75), 1.55);
+         float mouthOpenAmt = clamp(breathMouth * (0.70 + 0.16 * speedNorm) + uMouthOpen, 0.0, 1.35);
+
+         // 1. 神仙鱼微翘上位小嘴（实测嘴缝 y = 0.056）下颌开合
+         float mouthY = 0.056;
+         float hingeP = 0.042;
+         float jawMask = (1.0 - smoothstep(0.028, hingeP + 0.004, progress)) *
+                         (1.0 - smoothstep(mouthY - 0.004, mouthY + 0.002, transformed.y)) *
+                         smoothstep(mouthY - 0.048, mouthY - 0.022, transformed.y);
+         float seam = (1.0 - smoothstep(0.0, 0.0075, abs(transformed.y - mouthY))) *
+                      (1.0 - smoothstep(0.024, hingeP, progress));
+         vMouthCavity = seam * clamp(mouthOpenAmt, 0.0, 1.0);
+         if (mouthOpenAmt > 0.001 && jawMask > 0.001) {
+           float hingeX = uHeadX - len * hingeP;
+           float dxM = transformed.x - hingeX;
+           float dyM = transformed.y - mouthY;
+           float ang = -mouthOpenAmt * 0.56 * jawMask;
+           float cm = cos(ang);
+           float sm = sin(ang);
+           transformed.x = hingeX + dxM * cm - dyM * sm;
+           transformed.y = mouthY + dxM * sm + dyM * cm - mouthOpenAmt * 0.009 * jawMask;
+         }
+
+         // 2. 向后凸出的半月圆弧形鳃盖呼吸微鼓（无任何垂直黑竖线或断崖折痕）
+         float normGY = clamp((transformed.y - 0.005) / 0.105, -1.0, 1.0);
+         float gillArcEdge = 0.236 + 0.024 * (1.0 - normGY * normGY);
+         float gillYMask = 1.0 - smoothstep(0.62, 1.0, abs(normGY));
+         float gillZMask = smoothstep(0.042, 0.068, absZ);
+         float gillRamp = smoothstep(gillArcEdge - 0.11, gillArcEdge - 0.022, progress) *
+                          (1.0 - smoothstep(gillArcEdge - 0.004, gillArcEdge + 0.026, progress));
+         float gillMask = gillRamp * gillYMask * gillZMask;
+         if (gillMask > 0.001) {
+           transformed.z += side * breathGill * 0.011 * gillMask;
+           transformed.x -= breathGill * 0.004 * gillMask;
+         }
+
+         // 3. 两侧胸鳍：前端鳍根零位移无缝贴合鱼身，仅向后外凸的鳍梢做轻盈水波划动（彻底消除任何角度扯鱼鳞）
+         float pecTip = smoothstep(0.295, 0.400, progress) * (1.0 - smoothstep(0.425, 0.455, progress));
+         float pecY = smoothstep(-0.120, -0.075, transformed.y) * (1.0 - smoothstep(0.015, 0.050, transformed.y));
+         float pecZ = smoothstep(0.068, 0.086, absZ);
+         float pecMask = pecTip * pecY * pecZ;
+         if (pecMask > 0.001) {
+           float paddle = sin(uTime * 4.2 - progress * 6.0);
+           float pecAct = 0.72 + 0.28 * (1.0 - speedNorm);
+           transformed.z += side * (0.018 * paddle * pecAct + 0.005) * pecMask;
+           transformed.x += 0.011 * cos(uTime * 4.2) * pecAct * pecMask;
+           transformed.y += 0.006 * paddle * pecAct * pecMask;
+         }
+
+         // 4. 精确包络圆盘鱼身轮廓，仅在纯高帆背鳍、长臀鳍、双长腹鳍丝与燕尾鳍上驱动柔美丝带 S 型流波
+         float topBodyY = progress < 0.42
+           ? mix(0.105, 0.244, clamp(progress / 0.42, 0.0, 1.0))
+           : mix(0.244, 0.095, clamp((progress - 0.42) / 0.26, 0.0, 1.0));
+         float dorsalDist = clamp((transformed.y - (topBodyY + 0.012)) / 0.28, 0.0, 1.0);
+         float dorsalSpan = smoothstep(0.24, 0.32, progress) * (1.0 - smoothstep(0.76, 0.84, progress));
+         float dorsalWeight = pow(dorsalDist, 1.35) * dorsalSpan;
+         float dorsalPhase = uSwimPhase * 0.88 - progress * 6.4 - dorsalDist * 2.6;
+         float dorsalWaveZ = sin(dorsalPhase) * (0.038 + 0.022 * speedNorm) * dorsalWeight;
+         float dorsalSweepX = -speedNorm * 0.028 * dorsalWeight;
+
+         float botBodyY = progress < 0.36
+           ? mix(-0.055, -0.208, clamp(progress / 0.36, 0.0, 1.0))
+           : mix(-0.208, -0.090, clamp((progress - 0.36) / 0.30, 0.0, 1.0));
+         float lowerDist = clamp(((botBodyY - 0.012) - transformed.y) / 0.31, 0.0, 1.0);
+         float lowerSpan = smoothstep(0.20, 0.27, progress) * (1.0 - smoothstep(0.84, 0.92, progress));
+         float lowerWeight = pow(lowerDist, 1.35) * lowerSpan;
+         float lowerPhase = uSwimPhase * 0.88 - progress * 6.8 - lowerDist * 2.8 + 0.85;
+         float lowerWaveZ = sin(lowerPhase) * (0.042 + 0.024 * speedNorm) * lowerWeight;
+         // 前下侧两根飘逸长腹鳍丝随游动水流自然向后轻掠
+         float pelvicFront = 1.0 - smoothstep(0.36, 0.52, progress);
+         float lowerSweepX = -speedNorm * (0.032 + 0.042 * pelvicFront) * lowerWeight;
+
+         // 后方透明燕尾鳍扇面（progress > 0.62）叠加柔和上下错相薄纱水波
+         float tailFan = smoothstep(0.62, 0.96, progress) * (1.0 - smoothstep(0.17, 0.26, abs(transformed.y)));
+         float tailSilkZ = sin(uSwimPhase * 0.95 - progress * 7.2 + transformed.y * 8.0) * (0.026 + 0.018 * speedNorm) * tailFan;
+
+         float xPre = transformed.x + dorsalSweepX + lowerSweepX;
+         float zOffset = transformed.z + dorsalWaveZ + lowerWaveZ + tailSilkZ;
+         transformed.y -= 0.30 * (dorsalWaveZ * dorsalWaveZ - lowerWaveZ * lowerWaveZ);
+
+         // 5. 6 步微元等弧长柔性脊柱积分（圆盘腰身至燕尾柔韧弯身 + 全程连续 S 型摆尾推进，零拉伸）
+         float pStart = 0.22;
+         float pivotX = uHeadX - len * pStart;
+         float spineFlexLen = max(len * (1.0 - pStart), 0.1);
+         if (xPre < pivotX) {
+           float sTotal = pivotX - xPre;
+           float ds = sTotal / 6.0;
+           float curX = pivotX;
+           float curZ = 0.0;
+           for (int i = 0; i < 6; i++) {
+             float sMid = (float(i) + 0.5) * ds;
+             float u = clamp(sMid / spineFlexLen, 0.0, 1.05);
+             float th = evalAngelSpineTheta(u);
+             curX -= cos(th) * ds;
+             curZ += sin(th) * ds;
+           }
+           float uEnd = clamp(sTotal / spineFlexLen, 0.0, 1.05);
+           float endTheta = evalAngelSpineTheta(uEnd);
+           transformed.x = curX + zOffset * sin(endTheta);
+           transformed.z = curZ + zOffset * cos(endTheta);
+         } else {
+           transformed.x = xPre;
+           transformed.z = zOffset;
+         }`
+      );
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+         varying float vMouthCavity;`
+      )
+      .replace(
+        '#include <dithering_fragment>',
+        `if (vMouthCavity > 0.01) {
+           gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.06, 0.03, 0.025), clamp(vMouthCavity * 0.88, 0.0, 0.88));
+         }
          #include <dithering_fragment>`
       );
   };
@@ -732,13 +915,13 @@ function injectGlbBlobfishShader(material, swimUniforms, boundsInfo) {
          transformed.z += side * breath * 0.008 * jellyMask;
 
          // 2. 下垂大嘴柔和呼吸与吃食张嘴
-         float totalMouth = clamp(breath * 0.22 + uMouthOpen * 0.95, 0.0, 1.15);
+         float totalMouth = clamp(breath * 0.52 + uMouthOpen * 0.95, 0.0, 1.25);
          float jawMask = (1.0 - smoothstep(0.06, 0.14, progress)) *
                          (1.0 - smoothstep(-0.065, -0.025, transformed.y)) *
                          smoothstep(-0.175, -0.115, transformed.y);
          if (totalMouth > 0.001 && jawMask > 0.001) {
-           transformed.y -= totalMouth * 0.024 * jawMask;
-           transformed.x -= totalMouth * 0.008 * jawMask;
+           transformed.y -= totalMouth * 0.032 * jawMask;
+           transformed.x -= totalMouth * 0.010 * jawMask;
          }
 
          // 3. 两侧小胖胸鳍慢悠悠划水维持悬浮平衡
@@ -788,7 +971,9 @@ function straightenFishMeshRoot(root) {
   const len = box.max.x - box.min.x;
   if (len < 1e-4) return;
 
-  // 1. 沿 X 轴分 24 桶统计脊柱截面 Z 均值（屏蔽极端外展鳍梢，稳健提取躯干中心线）
+  // 1. 沿 X 轴分 24 桶仅统计躯干与尾柄中轴核心高度带（屏蔽上下高帆长鳍与叉开腹鳍丝，确保中心线拟合精准）
+  const centerY = (box.min.y + box.max.y) * 0.5;
+  const coreHalfH = Math.max((box.max.y - box.min.y) * 0.20, 0.05);
   const N = 24;
   const sumZ = new Float64Array(N);
   const cnt = new Uint32Array(N);
@@ -796,6 +981,8 @@ function straightenFishMeshRoot(root) {
     if (!obj.isMesh || !obj.geometry?.attributes?.position) return;
     const pos = obj.geometry.attributes.position;
     for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i);
+      if (Math.abs(y - centerY) > coreHalfH) continue;
       const x = pos.getX(i);
       const z = pos.getZ(i);
       const u = Math.min(0.9999, Math.max(0, (box.max.x - x) / len));
@@ -858,6 +1045,140 @@ function straightenFishMeshRoot(root) {
     if (norm) norm.needsUpdate = true;
     obj.geometry.computeBoundingBox();
     obj.geometry.computeBoundingSphere();
+  });
+}
+
+/**
+ * 加载期一次性物理切开斗鱼封闭网格的嘴缝粘连三角形，并向咽喉深处构建水密立体口腔内袋：
+ * - 拆除前端把上鼻尖 (p≈0.8%) 与前翘下唇尖 (p≈0.0%) 直接粘连在一起的 22 个跨缝三角形，彻底消除张嘴粘连拉丝
+ * - 将切口闭合边界环分别连向静止上颚喉点与随动下颚舌根点，保持网格 100% 严格水密无破洞
+ * - 烘焙精确顶点级下唇旋转权重 aJawWeight 与口腔内袋深度属性 aMouthInner
+ */
+function carveBettaMouthPocket(root, headX, tailX) {
+  const len = Math.max(headX - tailX, 0.001);
+  const smooth = (e0, e1, x) => {
+    const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
+    return t * t * (3 - 2 * t);
+  };
+
+  root.traverse((obj) => {
+    if (!obj.isMesh || !obj.geometry?.index || !obj.geometry?.attributes?.position) return;
+    const geo = obj.geometry;
+    const pos = geo.attributes.position;
+    const vCount = pos.count;
+    const idxAttr = geo.index;
+
+    const isLowerLip = (v) => {
+      const x = pos.getX(v);
+      const y = pos.getY(v);
+      const p = (headX - x) / len;
+      if (p > 0.024 || y < -0.034) return false;
+      const cleftY = p <= 0.011 ? 0.0155 : (0.0155 - 0.83 * (p - 0.011));
+      return y < cleftY;
+    };
+
+    const removed = [];
+    const keptIndices = [];
+    const directedEdges = new Set();
+
+    for (let k = 0; k < idxAttr.count; k += 3) {
+      const a = idxAttr.getX(k);
+      const b = idxAttr.getX(k + 1);
+      const c = idxAttr.getX(k + 2);
+      const ya = pos.getY(a), yb = pos.getY(b), yc = pos.getY(c);
+      const pa = (headX - pos.getX(a)) / len;
+      const pb = (headX - pos.getX(b)) / len;
+      const pc = (headX - pos.getX(c)) / len;
+      const la = isLowerLip(a), lb = isLowerLip(b), lc = isLowerLip(c);
+
+      if (Math.max(pa, pb, pc) <= 0.025 && Math.min(ya, yb, yc) >= 0.002 && (la || lb || lc) && !(la && lb && lc)) {
+        removed.push([a, b, c]);
+        directedEdges.add(`${a}_${b}`);
+        directedEdges.add(`${b}_${c}`);
+        directedEdges.add(`${c}_${a}`);
+      } else {
+        keptIndices.push(a, b, c);
+      }
+    }
+
+    if (removed.length === 0) return;
+
+    // 扩充全部既有顶点属性，在末尾追加 2 个咽喉内壁顶点（idxU = 上颚喉点，idxL = 下颚舌根点）
+    const idxU = vCount;
+    const idxL = vCount + 1;
+    const newCount = vCount + 2;
+
+    for (const [name, attr] of Object.entries(geo.attributes)) {
+      const itemSize = attr.itemSize;
+      const ArrType = attr.array.constructor;
+      const nextArr = new ArrType(newCount * itemSize);
+      nextArr.set(attr.array);
+      if (name === 'position') {
+        // 上颚静止咽喉点与下颚随动舌根点（靠近旋转关节，确保喉底无缝交汇）
+        const throatX = headX - len * 0.024;
+        nextArr[idxU * 3] = throatX;
+        nextArr[idxU * 3 + 1] = 0.0062;
+        nextArr[idxU * 3 + 2] = 0.0;
+        nextArr[idxL * 3] = throatX;
+        nextArr[idxL * 3 + 1] = 0.0032;
+        nextArr[idxL * 3 + 2] = 0.0;
+      } else if (name === 'normal') {
+        nextArr[idxU * 3] = 0.6; nextArr[idxU * 3 + 1] = -0.8; nextArr[idxU * 3 + 2] = 0.0;
+        nextArr[idxL * 3] = 0.6; nextArr[idxL * 3 + 1] = 0.8; nextArr[idxL * 3 + 2] = 0.0;
+      } else if (name === 'uv') {
+        // 取移除三角形第 1 个顶点的合法 UV 兜底
+        const refV = removed[0][0];
+        for (const dst of [idxU, idxL]) {
+          nextArr[dst * 2] = attr.getX(refV);
+          nextArr[dst * 2 + 1] = attr.getY(refV);
+        }
+      }
+      geo.setAttribute(name, new THREE.BufferAttribute(nextArr, itemSize, attr.normalized));
+    }
+
+    // 预计算精确下唇旋转权重 aJawWeight 与口腔内袋深度属性 aMouthInner
+    const jawWeights = new Float32Array(newCount);
+    const mouthInner = new Float32Array(newCount);
+    const newPos = geo.attributes.position;
+    for (let v = 0; v < vCount; v++) {
+      if (!isLowerLip(v)) continue;
+      const p = (headX - newPos.getX(v)) / len;
+      const y = newPos.getY(v);
+      const backFade = 1.0 - smooth(0.020, 0.024, p);
+      const chinFade = smooth(-0.034, -0.018, y);
+      jawWeights[v] = backFade * chinFade;
+    }
+    jawWeights[idxU] = 0.0;
+    jawWeights[idxL] = 1.0;
+    mouthInner[idxU] = 1.0;
+    mouthInner[idxL] = 1.0;
+
+    geo.setAttribute('aJawWeight', new THREE.BufferAttribute(jawWeights, 1));
+    geo.setAttribute('aMouthInner', new THREE.BufferAttribute(mouthInner, 1));
+
+    // 沿切口有向闭合边界环向咽喉深处缝合水密上颚顶壁、下舌面底壁与嘴角颊壁
+    for (const [a, b, c] of removed) {
+      for (const [u, v] of [[a, b], [b, c], [c, a]]) {
+        if (directedEdges.has(`${v}_${u}`)) continue;
+        const lu = isLowerLip(u);
+        const lv = isLowerLip(v);
+        if (!lu && !lv) {
+          keptIndices.push(u, v, idxU);
+        } else if (lu && lv) {
+          keptIndices.push(u, v, idxL);
+        } else if (!lu && lv) {
+          keptIndices.push(u, v, idxL);
+          keptIndices.push(u, idxL, idxU);
+        } else {
+          keptIndices.push(u, v, idxU);
+          keptIndices.push(u, idxU, idxL);
+        }
+      }
+    }
+
+    geo.setIndex(new THREE.Uint32BufferAttribute(keptIndices, 1));
+    geo.computeBoundingBox();
+    geo.computeBoundingSphere();
   });
 }
 
@@ -948,6 +1269,11 @@ export class FishFactory {
               halfHeight: size.y * 0.5,
             };
 
+            // 物理切开斗鱼封闭嘴缝的 22 个粘连三角形并构建水密口腔内袋，彻底根除张嘴粘连拉丝
+            if (spec.id === 'betta') {
+              carveBettaMouthPocket(root, boundsInfo.headX, boundsInfo.tailX);
+            }
+
             this.glbCache.set(spec.id, { scene: root, boundsInfo });
             onLoaded?.(spec.id);
           } catch (err) {
@@ -1028,6 +1354,21 @@ export class FishFactory {
               mat.color.multiplyScalar(0.68);
             }
             injectGlbBlobfishShader(mat, swimUniforms, boundsInfo);
+          } else if (spec.id === 'angelfish') {
+            // 黄金神仙鱼专属高帆圆盘慈鲷着色器 + 温润金鳞光泽
+            if ('metalness' in mat && typeof mat.metalness === 'number') {
+              mat.metalness = Math.min(mat.metalness, 0.28);
+            }
+            if ('roughness' in mat && typeof mat.roughness === 'number') {
+              mat.roughness = Math.min(mat.roughness, 0.58);
+            }
+            if ('envMapIntensity' in mat) {
+              mat.envMapIntensity = 1.05;
+            }
+            if (mat.color && typeof mat.color.multiplyScalar === 'function') {
+              mat.color.multiplyScalar(1.08);
+            }
+            injectGlbAngelfishShader(mat, swimUniforms, boundsInfo);
           } else {
             // 适度提亮灯鱼 .glb 写实模型，保留鲜明色彩层次与水下通透质感
             if ('metalness' in mat && typeof mat.metalness === 'number') {
