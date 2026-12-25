@@ -12,6 +12,15 @@ const state = {
   species: ['betta'],
   bettaPalette: 'royalBlue',
   density: 'medium',
+  sfxEnabled: false,
+  musicEnabled: false,
+  musicMode: 'ambient',
+};
+
+const MUSIC_MODE_DESC = {
+  ambient: '空灵五声音阶 · 柔和延迟混响',
+  stream: '持续溪流瀑布 · 柔和潺潺水声',
+  aerator: '真实鱼缸气石 · 持续打氧气泡声',
 };
 
 const loaderEl = document.getElementById('aquarium-loader');
@@ -51,6 +60,15 @@ window.StillTimeAquarium = {
     if (cfg.density) {
       state.density = cfg.density;
     }
+    if (typeof cfg.sfxEnabled === 'boolean') {
+      state.sfxEnabled = cfg.sfxEnabled;
+    }
+    if (typeof cfg.musicEnabled === 'boolean') {
+      state.musicEnabled = cfg.musicEnabled;
+    }
+    if (cfg.musicMode && MUSIC_MODE_DESC[cfg.musicMode]) {
+      state.musicMode = cfg.musicMode;
+    }
     applyState();
   },
   setTilt(x, y = 0) {
@@ -88,6 +106,10 @@ const fishWrap = document.getElementById('fish-options');
 const bettaPaletteSection = document.getElementById('betta-palette-section');
 const bettaPaletteWrap = document.getElementById('betta-palette-options');
 const densityWrap = document.getElementById('density-options');
+const sfxToggleEl = document.getElementById('sfx-toggle');
+const musicToggleEl = document.getElementById('music-toggle');
+const musicModeDescEl = document.getElementById('music-mode-desc');
+const musicModeWrap = document.getElementById('music-mode-options');
 
 function renderControls() {
   if (isEmbed) return;
@@ -157,6 +179,25 @@ function renderControls() {
   densityWrap.querySelectorAll('button').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.density === state.density);
   });
+
+  // 5. 音效与背景音乐独立开关
+  if (sfxToggleEl) {
+    sfxToggleEl.classList.toggle('active', state.sfxEnabled);
+    sfxToggleEl.setAttribute('aria-checked', String(state.sfxEnabled));
+  }
+  if (musicToggleEl) {
+    musicToggleEl.classList.toggle('active', state.musicEnabled);
+    musicToggleEl.setAttribute('aria-checked', String(state.musicEnabled));
+  }
+  if (musicModeDescEl) {
+    musicModeDescEl.textContent = MUSIC_MODE_DESC[state.musicMode] || MUSIC_MODE_DESC.ambient;
+  }
+  if (musicModeWrap) {
+    musicModeWrap.style.display = state.musicEnabled ? '' : 'none';
+    musicModeWrap.querySelectorAll('button').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.musicMode === state.musicMode);
+    });
+  }
 }
 
 densityWrap.querySelectorAll('button').forEach((btn) => {
@@ -165,6 +206,47 @@ densityWrap.querySelectorAll('button').forEach((btn) => {
     applyState();
   });
 });
+
+if (sfxToggleEl) {
+  const onToggleSfx = () => {
+    state.sfxEnabled = !state.sfxEnabled;
+    applyState();
+  };
+  sfxToggleEl.addEventListener('click', onToggleSfx);
+  sfxToggleEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      onToggleSfx();
+    }
+  });
+}
+
+if (musicToggleEl) {
+  const onToggleMusic = () => {
+    state.musicEnabled = !state.musicEnabled;
+    applyState();
+  };
+  musicToggleEl.addEventListener('click', onToggleMusic);
+  musicToggleEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      onToggleMusic();
+    }
+  });
+}
+
+if (musicModeWrap) {
+  musicModeWrap.querySelectorAll('button').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const mode = btn.dataset.musicMode;
+      if (!mode) return;
+      state.musicMode = mode;
+      // 点击任一背景音乐类型时自动开启背景音乐，一步到位
+      state.musicEnabled = true;
+      applyState();
+    });
+  });
+}
 
 // 初始化渲染
 applyState();

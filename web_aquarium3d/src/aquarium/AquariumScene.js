@@ -3,6 +3,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { AquariumBackgroundManager } from './Backgrounds.js';
 import { FishFactory } from './FishFactory.js';
 import { FishController } from './FishController.js';
+import { AquariumAudioEngine } from './AudioEngine.js';
 
 /**
  * 3D 电子鱼缸主场景管理器
@@ -41,10 +42,11 @@ export class AquariumScene {
     this.renderer.toneMappingExposure = 1.12;
     container.appendChild(this.renderer.domElement);
 
-    // 3. 背景、鱼类工厂与 3D 游动控制器
+    // 3. 背景、鱼类工厂、3D 游动控制器与水下音频合成引擎
     this.bgManager = new AquariumBackgroundManager(this.scene);
     this.fishFactory = new FishFactory();
     this.fishController = new FishController(this.scene, this.fishFactory);
+    this.audioEngine = new AquariumAudioEngine();
     this._loadingListener = null;
     this._syncFishViewportBounds();
 
@@ -72,7 +74,16 @@ export class AquariumScene {
   /**
    * 外部统一配置入口（前端调试面板与未来 Android WebView 均调用此方法）
    */
-  setConfig({ background, species, density, bettaPalette }) {
+  setConfig({ background, species, density, bettaPalette, sfxEnabled, musicEnabled, musicMode }) {
+    if (typeof sfxEnabled === 'boolean') {
+      this.audioEngine.setSfxEnabled(sfxEnabled);
+    }
+    if (musicMode) {
+      this.audioEngine.setMusicMode(musicMode);
+    }
+    if (typeof musicEnabled === 'boolean') {
+      this.audioEngine.setMusicEnabled(musicEnabled);
+    }
     if (background) {
       this.bgManager.applyPreset(background);
       this.fishController.setObstacles(this.bgManager.getHardscapeObstacles());
@@ -110,6 +121,7 @@ export class AquariumScene {
 
   setPaused(paused) {
     this.running = !paused;
+    this.audioEngine.setPaused(Boolean(paused));
     if (this.running) {
       this.lastRenderTime = performance.now();
     }
@@ -187,8 +199,9 @@ export class AquariumScene {
    * 在指定 3D 坐标投放写实鱼粮碎粒（主粒 + 极细碎屑），并同步激发顶部 3D 水面涟漪与入水微气泡簇
    */
   dropFoodAt(worldPos) {
-    // 1. 顶部 3D 波动水面荡开真实立体涟漪
+    // 1. 顶部 3D 波动水面荡开真实立体涟漪 + 投食清脆水滴声
     this.bgManager.triggerSurfaceRipple(worldPos.x, worldPos.z);
+    this.audioEngine.playWaterDrop(worldPos.x / Math.max(this.fishController.baseVisibleHalfW, 4.5));
 
     // 2. 落点处冒出一小簇晶莹 3D 入水微气泡
     this._spawnSplashBubbles(worldPos, 7);
@@ -308,6 +321,7 @@ export class AquariumScene {
       if (now - this._lastClickTime < 300) {
         this.fishController.scareFrom(hit);
         this.bgManager.triggerSurfaceRipple(hit.x, hit.z);
+        this.audioEngine.playWaterSplash(hit.x / Math.max(this.fishController.baseVisibleHalfW, 4.5));
         this._spawnSplashBubbles(hit, 9);
       } else {
         this.dropFoodAt(hit);
@@ -391,6 +405,7 @@ export class AquariumScene {
     this.fishController.dispose();
     this.fishFactory.dispose();
     this.bgManager.dispose();
+    this.audioEngine.dispose();
     for (const g of this.foodGeos) g.dispose();
     for (const m of this.foodMats) m.dispose();
     for (const b of this.splashBubbles) {

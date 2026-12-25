@@ -66,6 +66,31 @@
           <button data-density="high">丰富</button>
         </div>
       </section>
+
+      <section class="section">
+        <div class="section-label">声音与氛围</div>
+        <div class="switch-list">
+          <div id="sfx-toggle" class="switch-row" role="switch" aria-checked="false" tabindex="0">
+            <div>
+              <div class="fish-meta-name">水下音效</div>
+              <div class="fish-meta-desc">暗流白噪音 · 气泡与投食水滴声</div>
+            </div>
+            <div class="switch-pill"></div>
+          </div>
+          <div id="music-toggle" class="switch-row" role="switch" aria-checked="false" tabindex="0">
+            <div>
+              <div class="fish-meta-name">背景音乐</div>
+              <div id="music-mode-desc" class="fish-meta-desc">空灵五声音阶 · 柔和延迟混响</div>
+            </div>
+            <div class="switch-pill"></div>
+          </div>
+          <div id="music-mode-options" class="segmented">
+            <button data-music-mode="ambient" class="active">空灵轻音</button>
+            <button data-music-mode="stream">持续水流</button>
+            <button data-music-mode="aerator">打氧气泡</button>
+          </div>
+        </div>
+      </section>
     </aside>
 
     <script type="module" src="/src/main.js"></script>
