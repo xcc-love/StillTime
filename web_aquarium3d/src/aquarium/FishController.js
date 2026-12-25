@@ -189,10 +189,11 @@ export class FishController {
     this.scene.add(this.root);
 
     this.agents = [];
+    this.obstacles = [];
     this.cameraZ = 7.6;
     this.baseVisibleHalfW = 5.2;
-    // 大纵深三维鱼缸范围（z 从远景 -4.2 到近景 +1.75，远近透视比例相差约 2 倍，层次感极强）
-    this.bounds = { x: 6.2, y: 2.35, zMin: -4.2, zMax: 1.75 };
+    // 大纵深三维鱼缸范围（z 从石后深水 -4.55 到近景 +1.75，小鱼可穿行至主石后方躲藏再游出）
+    this.bounds = { x: 6.2, y: 2.35, zMin: -4.55, zMax: 1.75 };
     this.schoolTargets = {
       neonTetra: this._createSchoolTarget('neonTetra', 1),
       emberTetra: this._createSchoolTarget('emberTetra', -1),
@@ -200,6 +201,16 @@ export class FishController {
       blueTang: this._createSchoolTarget('blueTang', -1),
       angelfish: this._createSchoolTarget('angelfish', 1),
     };
+  }
+
+  /**
+   * 同步当前背景的 3D 硬景障碍物（青龙石与沉木主干椭球），并立刻将已在障碍物内的鱼移出
+   */
+  setObstacles(obstacles = []) {
+    this.obstacles = Array.isArray(obstacles) ? obstacles : [];
+    if (this.obstacles.length > 0 && this.agents.length > 0) {
+      this._resolveHardscapeCollisions(0.016, true);
+    }
   }
 
   /**
@@ -259,10 +270,10 @@ export class FishController {
 
       if (reachedEnd || st.timer <= 0) {
         st.dir *= -1;
-        // 每次巡游往返时在近景、中景、远景之间自然切换景深层，营造丰富的远近空间穿梭层次
+        // 每次巡游往返时在近景、中景、石后深水区之间自然切换景深层，允许小鱼游入主石背后暂时消失再钻出
         const nextZ = THREE.MathUtils.clamp(
-          -3.5 + Math.random() * 4.6,
-          this.bounds.zMin + 0.65,
+          -4.15 + Math.random() * 5.25,
+          this.bounds.zMin + 0.40,
           this.bounds.zMax - 0.55
         );
         const targetEndX = Math.max(4.0, this._getHalfWidthAtZ(nextZ) - 0.95);
@@ -325,6 +336,9 @@ export class FishController {
         cur++;
       }
     }
+    if (this.obstacles.length > 0 && this.agents.length > 0) {
+      this._resolveHardscapeCollisions(0.016, true);
+    }
   }
 
   /**
@@ -360,13 +374,13 @@ export class FishController {
     if (!fish) return null;
 
     const cruiseDir = Math.random() > 0.5 ? 1 : -1;
-    // 按物种与个体索引在大纵深 [-3.8, +1.35] 中分配远近错落的主巡游景深泳道（homeZ），拉开鲜明的远近透视层次感
+    // 斗鱼常驻开阔中前景泳道（绝不躲到石头后面）；其他鱼种覆盖至石后深水区（可穿行主石背后隐藏再游出）
     const existingSame = this.agents.filter((a) => a.speciesId === speciesId).length;
-    const bettaLanes = [0.95, -1.75];
-    const angelLanes = [-0.25, -2.35, -3.45];
-    const tangLanes = [0.35, -1.45, -3.05];
-    const clownLanes = [-0.65, -2.15, -3.25];
-    const tetraLanes = [-0.85, -2.65, 0.55, -3.55, -1.65, -2.95];
+    const bettaLanes = [0.95, -0.25];
+    const angelLanes = [-0.35, -2.55, -3.65];
+    const tangLanes = [0.25, -2.15, -3.55];
+    const clownLanes = [-0.75, -2.45, -3.45];
+    const tetraLanes = [-0.85, -3.15, 0.45, -3.85, -2.05, -3.45];
     const homeZ = isBetta
       ? bettaLanes[existingSame % bettaLanes.length]
       : (isBlobfish
@@ -535,6 +549,142 @@ export class FishController {
 
     // 统一进行扁长椭球体双向防穿模解算（杜绝鱼身与尾鳍相互穿透交错）
     this._resolveCollisions(safeDt);
+    // 鱼群 vs 青龙石/沉木 3D 避障绕行与硬性防穿模解算（根除鱼从石头中游出）
+    this._resolveHardscapeCollisions(safeDt, false);
+  }
+
+  /**
+   * 鱼群 3 球旋转胶囊链 vs 青龙石/沉木 3D 椭球碰撞体防穿模与提前绕行：
+   * - 靠近石头表面 0.55 缓冲带时，平滑引导鱼向上游或向开阔中央/前方绕行
+   * - 一旦头/腰/尾任意球接触椭球表面，立刻沿外法线完整推离，100% 杜绝鱼穿石
+   */
+  _resolveHardscapeCollisions(dt, immediateOnly = false) {
+    const obsCount = this.obstacles.length;
+    if (obsCount === 0 || this.agents.length === 0) return;
+
+    const iters = immediateOnly ? 3 : 2;
+    const steerMargin = 0.58;
+
+    for (let iter = 0; iter < iters; iter++) {
+      for (let i = 0; i < this.agents.length; i++) {
+        const a = this.agents[i];
+        computeFishCapsuleSpheres(a, _spheresA);
+
+        for (let o = 0; o < obsCount; o++) {
+          const ob = this.obstacles[o];
+          // 快速粗筛
+          const maxSpan = Math.max(ob.rx, ob.ry, ob.rz) + 2.4;
+          if (
+            Math.abs(a.pos.x - ob.x) > maxSpan ||
+            Math.abs(a.pos.y - ob.y) > maxSpan ||
+            Math.abs(a.pos.z - ob.z) > maxSpan
+          ) {
+            continue;
+          }
+
+          let worstNorm = 999;
+          let worstPushX = 0;
+          let worstPushY = 0;
+          let worstPushZ = 0;
+          let hitHard = false;
+
+          for (let s = 0; s < 3; s++) {
+            const sp = _spheresA[s];
+            const erx = ob.rx + sp.r + 0.08;
+            const ery = ob.ry + sp.ry * 0.82 + 0.08;
+            const erz = ob.rz + sp.r + 0.08;
+
+            const dx = sp.x - ob.x;
+            const dy = sp.y - ob.y;
+            const dz = sp.z - ob.z;
+
+            // 先检测软避障缓冲带（只在第一轮执行提前转向）
+            if (!immediateOnly && iter === 0) {
+              const srx = erx + steerMargin;
+              const sry = ery + steerMargin;
+              const srz = erz + steerMargin;
+              const sNormSq = (dx * dx) / (srx * srx) + (dy * dy) / (sry * sry) + (dz * dz) / (srz * srz);
+              if (sNormSq < 1.0) {
+                const sStrength = 1.0 - Math.sqrt(Math.max(sNormSq, 0.0001));
+                let gx = dx / (srx * srx);
+                let gy = dy / (sry * sry);
+                let gz = dz / (srz * srz);
+                // 斗鱼优先向前方开阔前景与上方避让；其他小鱼/神仙鱼按真实几何法线顺石绕行，可自由游入石头背后隐藏再钻出
+                if (gy > -0.25) gy += 0.35;
+                if (a.isBetta && ob.z < -0.2) gz += 0.45;
+                const gLen = Math.hypot(gx, gy, gz) || 1;
+                gx /= gLen;
+                gy /= gLen;
+                gz /= gLen;
+
+                if (a.isGracefulCruiser) {
+                  const minZ = a.isBetta ? -0.85 : this.bounds.zMin + 0.45;
+                  a.targetY = THREE.MathUtils.clamp(a.targetY + gy * sStrength * 2.4 * dt, -1.65, this.bounds.y - 0.35);
+                  a.targetZ = THREE.MathUtils.clamp(a.targetZ + gz * sStrength * 2.2 * dt, minZ, this.bounds.zMax - 0.35);
+                  // 斗鱼正面顶向左右侧大石峰时提前平滑折返，保持在开阔中央前景游动
+                  if (a.isBetta && Math.abs(ob.x) > 3.0 && dx * a.cruiseDir < 0 && sStrength > 0.35) {
+                    a.cruiseDir = ob.x > 0 ? -1 : 1;
+                  }
+                } else {
+                  a.vel.x += gx * sStrength * 3.4 * dt;
+                  a.vel.y += gy * sStrength * 3.8 * dt;
+                  a.vel.z += gz * sStrength * 3.4 * dt;
+                }
+              }
+            }
+
+            // 硬性防穿模检测
+            const normSq = (dx * dx) / (erx * erx) + (dy * dy) / (ery * ery) + (dz * dz) / (erz * erz);
+            if (normSq < 1.0 && normSq < worstNorm) {
+              worstNorm = normSq;
+              hitHard = true;
+              const norm = Math.sqrt(Math.max(normSq, 0.0001));
+              // 椭球外法线梯度
+              let nx = dx / (erx * erx);
+              let ny = dy / (ery * ery);
+              let nz = dz / (erz * erz);
+              // 若鱼陷入石头中下部，强制优先向上浮出石顶（不把鱼压进沙底）
+              if (ny < 0.15) ny = Math.max(ny + 0.55, 0.35);
+              const nLen = Math.hypot(nx, ny, nz) || 1;
+              nx /= nLen;
+              ny /= nLen;
+              nz /= nLen;
+
+              const avgR = (erx + ery + erz) / 3.0;
+              const pen = (1.0 - norm) * avgR + 0.04;
+              worstPushX = nx * pen;
+              worstPushY = ny * pen;
+              worstPushZ = nz * pen;
+            }
+          }
+
+          if (hitHard) {
+            a.pos.x += worstPushX;
+            a.pos.y = THREE.MathUtils.clamp(a.pos.y + worstPushY, -this.bounds.y + 0.35, this.bounds.y - 0.25);
+            a.pos.z = THREE.MathUtils.clamp(a.pos.z + worstPushZ, this.bounds.zMin + 0.40, this.bounds.zMax - 0.30);
+            a.fish.mesh.position.copy(a.pos);
+
+            // 同步剥离朝向石头内部的残留速度分量，防止下一帧继续顶石
+            const pLen = Math.hypot(worstPushX, worstPushY, worstPushZ) || 1;
+            const px = worstPushX / pLen;
+            const py = worstPushY / pLen;
+            const pz = worstPushZ / pLen;
+            const vn = a.vel.x * px + a.vel.y * py + a.vel.z * pz;
+            if (vn < 0) {
+              a.vel.x -= vn * px * 1.15;
+              a.vel.y -= vn * py * 1.15;
+              a.vel.z -= vn * pz * 1.15;
+            }
+            if (a.isGracefulCruiser) {
+              a.targetY = Math.max(a.targetY, a.pos.y + 0.25);
+              if (Math.abs(ob.x) > 2.8) {
+                a.cruiseDir = ob.x > 0 ? -1 : 1;
+              }
+            }
+          }
+        }
+      }
+    }
   }
 
   /**
@@ -702,11 +852,12 @@ export class FishController {
         a.targetY = isBlob
           ? THREE.MathUtils.clamp(-0.55 + (Math.random() - 0.5) * 1.4, -1.35, 0.35)
           : THREE.MathUtils.clamp((Math.random() - 0.5) * 1.8, -1.15, 1.15);
-        // 围绕各自的专属景深泳道（homeZ）柔和浮动，并偶尔优雅切换远近层次，绝不再全挤回 [-0.7, 0.6] 平面！
-        const driftZ = (Math.random() - 0.5) * 1.35;
+        // 斗鱼限定在开阔中前景 [-0.85, +1.45] 绝不躲石后；神仙鱼等其他鱼可自然巡游至主石背后深水区
+        const driftZ = (Math.random() - 0.5) * (a.isBetta ? 0.95 : 1.75);
+        const minZ = a.isBetta ? -0.85 : this.bounds.zMin + 0.45;
         a.targetZ = THREE.MathUtils.clamp(
           a.homeZ + driftZ,
-          this.bounds.zMin + 0.55,
+          minZ,
           this.bounds.zMax - 0.35
         );
       }

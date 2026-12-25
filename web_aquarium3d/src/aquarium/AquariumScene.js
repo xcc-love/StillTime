@@ -75,6 +75,7 @@ export class AquariumScene {
   setConfig({ background, species, density, bettaPalette }) {
     if (background) {
       this.bgManager.applyPreset(background);
+      this.fishController.setObstacles(this.bgManager.getHardscapeObstacles());
     }
     if (bettaPalette) {
       this.fishController.setBettaPalette(bettaPalette);
